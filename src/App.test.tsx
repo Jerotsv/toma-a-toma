@@ -5,6 +5,10 @@ import userEvent from '@testing-library/user-event'
 import App from './App'
 import { sampleData } from './data/sample'
 import { timeToDate } from './components/MedicineSheet'
+import { inviteUrl } from './components/GroupSheet'
+import { tokenFromHash } from './components/Onboarding'
+import type { Cloud } from './data/cloud'
+import type { Data } from './domain/types'
 
 function start(seed?: (d: ReturnType<typeof sampleData>) => void) {
   localStorage.setItem('toma.lang', '"es"')
@@ -14,7 +18,7 @@ function start(seed?: (d: ReturnType<typeof sampleData>) => void) {
     localStorage.setItem('toma.data', JSON.stringify(d))
   }
   const user = userEvent.setup()
-  render(<App />)
+  render(<App cloud={null} />)
   return user
 }
 
@@ -171,5 +175,84 @@ describe('horas escritas a mano', () => {
     expect(timeToDate('20:00', now, false)?.getDate()).toBe(14)
     expect(timeToDate('08:00', now, false)?.getDate()).toBe(15)
     expect(timeToDate('nada', now, false)).toBeNull()
+  })
+})
+
+describe('grupos reales', () => {
+  // Un servidor de mentira con un grupo ya creado: lo justo para probar las pantallas.
+  function fakeCloud(): Cloud & { joined: string[] } {
+    const data: Data = {
+      me: 'Jero', meId: 'me', groups: [{ id: 'g', name: 'Papás' }],
+      members: [{ groupId: 'g', userId: 'me', name: 'Jero', admin: true }, { groupId: 'g', userId: 'marta', name: 'Marta', admin: false }],
+      patients: [], medicines: [], doses: [],
+    }
+    const joined: string[] = []
+    return {
+      joined,
+      session: async () => 'me',
+      load: async () => structuredClone(data),
+      send: async () => {},
+      createGroup: async () => 'g',
+      createInvite: async () => 'CODIGO123',
+      revokeInvites: async () => {},
+      inviteInfo: async (tok) => (tok === 'bueno' ? { groupName: 'Papás', valid: true, alreadyMember: false } : { groupName: 'Papás', valid: false, alreadyMember: false }),
+      joinGroup: async (_tok, name) => { joined.push(name); return 'g' },
+      leaveGroup: async () => {}, removeMember: async () => {}, setAdmin: async () => {}, deleteGroup: async () => {},
+      listen: () => () => {},
+    }
+  }
+
+  it('el enlace se lee de la dirección y se construye con el código', () => {
+    expect(tokenFromHash('#/unirse/abc-_123')).toBe('abc-_123')
+    expect(tokenFromHash('#/otra')).toBeNull()
+    expect(inviteUrl('abc', 'https://x.github.io/toma-a-toma/')).toBe('https://x.github.io/toma-a-toma/#/unirse/abc')
+  })
+
+  it('crear un grupo pide su nombre y el tuyo', async () => {
+    localStorage.setItem('toma.lang', '"es"')
+    const user = userEvent.setup()
+    render(<App cloud={fakeCloud()} />)
+    await user.click(screen.getByRole('button', { name: 'Crear un grupo' }))
+    const form = screen.getByRole('dialog', { name: 'Crear un grupo' })
+    await user.type(within(form).getByLabelText('Nombre del grupo'), 'Papás')
+    await user.type(within(form).getByLabelText('¿Cómo te llaman en la familia?'), 'Jero')
+    await user.click(within(form).getByRole('button', { name: 'Crear un grupo' }))
+    expect(await screen.findByText(/Añade a quien toma medicinas/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Papás', current: 'page' })).toBeInTheDocument()
+  })
+
+  it('unirse con un enlace válido; uno caducado lo dice', async () => {
+    localStorage.setItem('toma.lang', '"es"')
+    const cloud = fakeCloud()
+    window.history.replaceState(null, '', '/#/unirse/bueno')
+    const user = userEvent.setup()
+    const { unmount } = render(<App cloud={cloud} />)
+    expect(await screen.findByRole('heading', { name: 'Te han invitado a «Papás»' })).toBeInTheDocument()
+    await user.type(screen.getByLabelText('¿Cómo te llaman en la familia?'), 'Marta')
+    await user.click(screen.getByRole('button', { name: 'Unirme al grupo' }))
+    expect(cloud.joined).toEqual(['Marta'])
+    expect(location.hash).toBe('')
+    unmount()
+
+    window.history.replaceState(null, '', '/#/unirse/caducado')
+    render(<App cloud={fakeCloud()} />)
+    expect(await screen.findByText(/ha caducado o lo han anulado/)).toBeInTheDocument()
+  })
+
+  it('el admin ve a los miembros, puede invitar y gestionar el grupo', async () => {
+    localStorage.setItem('toma.lang', '"es"')
+    localStorage.setItem('toma.mode', '"cloud"')
+    const user = userEvent.setup()
+    render(<App cloud={fakeCloud()} />)
+    await screen.findByRole('navigation', { name: 'Grupos' })
+    await openTab(user, 'Papás')
+    await user.click(screen.getByRole('button', { name: 'Grupo' }))
+    const sheet = screen.getByRole('dialog', { name: 'Grupo «Papás»' })
+    expect(within(sheet).getByText('Marta')).toBeInTheDocument()
+    expect(within(sheet).getByRole('button', { name: 'Quitar del grupo' })).toBeInTheDocument()
+    await user.click(within(sheet).getByRole('button', { name: 'Invitar con un enlace' }))
+    expect(within(sheet).getByRole('textbox', { name: 'Invitar con un enlace' })).toHaveValue(inviteUrl('CODIGO123'))
+    await user.click(within(sheet).getByRole('button', { name: 'Borrar el grupo' }))
+    expect(within(sheet).getByRole('alert')).toHaveTextContent('No se puede deshacer')
   })
 })

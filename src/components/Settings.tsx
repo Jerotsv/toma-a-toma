@@ -10,7 +10,8 @@ interface Props {
   setLang: (l: Lang) => void
   theme: Theme
   setTheme: (t: Theme) => void
-  onReset: () => void
+  /** Solo en la demo. */
+  onReset?: () => void
 }
 
 function Options<T extends string>({ legend, value, options, onChange }: { legend: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
@@ -51,7 +52,7 @@ export function Settings({ onClose, lang, setLang, theme, setTheme, onReset }: P
         </div>
         <p className="text-sm text-mute">{t.privacy}</p>
         <p className="text-sm text-mute">{t.disclaimer}</p>
-        {confirmReset ? (
+        {!onReset ? null : confirmReset ? (
           <div className="flex flex-col gap-2 rounded-2xl bg-accent-soft p-3">
             <p className="text-sm font-bold text-accent-ink">{t.resetConfirm}</p>
             <div className="flex gap-2">

@@ -182,6 +182,7 @@ export function Pillbox({ groupId }: { groupId: string }) {
         <span />
         {SLOTS.map((s) => <span key={s}>{t.slots[s]}</span>)}
       </div>
+      {patients.length === 0 && <p className="rounded-[18px] bg-card p-5 text-mute">{t.emptyGroup}</p>}
       {patients.map((p) => <PatientCard key={p.id} patient={p} />)}
       <Finished groupId={groupId} />
     </div>

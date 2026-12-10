@@ -20,8 +20,11 @@ export interface Group {
 
 export interface Member {
   groupId: ID
+  /** En los grupos reales: el usuario de la app. En la demo no hay usuarios y basta el nombre. */
+  userId?: ID
   name: string
   admin: boolean
+  joinedAt?: string
 }
 
 /** Quien toma la medicina: no es un usuario de la app (un niño o el perro no tienen móvil). */
@@ -65,6 +68,7 @@ export interface Dose {
   medicineId: ID
   at: string
   by: string
+  byId?: ID
   /** Se dio antes de la hora (después de confirmar el aviso). */
   early?: boolean
   /** Se apuntó más tarde de cuando se dio. */
@@ -74,6 +78,8 @@ export interface Dose {
 export interface Data {
   /** Cómo te llamas en la app (sale en tus tomas). */
   me: string
+  /** En los grupos reales: tu usuario. */
+  meId?: ID
   groups: Group[]
   members: Member[]
   patients: Patient[]

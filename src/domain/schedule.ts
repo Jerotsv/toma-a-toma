@@ -95,9 +95,9 @@ export function isTooEarly(med: Medicine, status: Status, at: Date): boolean {
 }
 
 /** Si alguien que no eres tú la ha dado hace muy poco (para no dar dos veces la misma toma). */
-export function recentByOther(status: Status, me: string, now: Date): Dose | undefined {
+export function recentByOther(status: Status, isMine: (d: Dose) => boolean, now: Date): Dose | undefined {
   const last = status.last
-  if (!last || last.by === me) return undefined
+  if (!last || isMine(last)) return undefined
   return now.getTime() - t(last.at) < RECENT_MS ? last : undefined
 }
 

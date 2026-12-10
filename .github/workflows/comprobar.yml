@@ -1,4 +1,5 @@
-# En cada petición de cambio (p. ej. las de Dependabot): tipos, revisión del código, tests y que compila.
+# En cada petición de cambio (p. ej. las de Dependabot): tipos, revisión del código, tests, que compila
+# y las reglas de seguridad de la base de datos.
 # No publica.
 name: Comprobar
 
@@ -21,3 +22,19 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npx vite build
+
+  # Las reglas de seguridad de la base de datos, con un Postgres de Supabase de verdad (Docker).
+  base-de-datos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Base de datos local con las migraciones
+        run: npx supabase db start
+      - name: Reglas de seguridad (si fallan, no se publica)
+        run: npm run test:db

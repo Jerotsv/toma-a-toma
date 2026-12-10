@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppContext, type AppApi } from './app-context'
 import { isData, newId, prune, reduce, type Action } from './data/store'
 import { sampleData } from './data/sample'
+import { cloud as defaultCloud } from './data/supabase'
+import type { Cloud } from './data/cloud'
+import { useCloud } from './data/useCloud'
 import { isTooEarly, recentByOther, statusOf } from './domain/schedule'
 import type { Data, ID } from './domain/types'
 import { dicts, initialLang, type Lang } from './i18n'
@@ -16,6 +19,8 @@ import { AddMedicine } from './components/AddMedicine'
 import { History } from './components/History'
 import { Settings } from './components/Settings'
 import { Sheet } from './components/Sheet'
+import { GroupSheet } from './components/GroupSheet'
+import { CreateGroup, Join, tokenFromHash } from './components/Onboarding'
 
 /** Tiempo para deshacer una toma. */
 export const UNDO_MS = 10_000
@@ -25,12 +30,13 @@ const dataCodec: Codec<Data | null> = {
   write: (v) => JSON.stringify(v),
 }
 
-type Panel = null | { kind: 'medicine'; id: ID } | { kind: 'add' } | { kind: 'history' } | { kind: 'settings' }
+/** Demo: la familia de ejemplo, solo en este móvil. Grupos: los reales, en Supabase. */
+type Mode = 'demo' | 'cloud' | null
+type Panel = null | { kind: 'medicine'; id: ID } | { kind: 'add' } | { kind: 'history' } | { kind: 'settings' } | { kind: 'group' } | { kind: 'create' }
 interface Confirm { title: string; text: string; ok: string; onOk: () => void }
 interface Toast { text: string; doseId?: ID }
 
-function Welcome({ lang, onStart }: { lang: Lang; onStart: () => void }) {
-  const t = dicts[lang]
+function Welcome({ t, onDemo, onCreate }: { t: (typeof dicts)[Lang]; onDemo: () => void; onCreate?: () => void }) {
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-between gap-8 px-6 pt-[max(3rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
       <div className="flex items-center gap-2.5">
@@ -42,29 +48,35 @@ function Welcome({ lang, onStart }: { lang: Lang; onStart: () => void }) {
         <p className="mt-4 text-lg text-mute">{t.welcomeText}</p>
       </div>
       <div className="flex flex-col gap-3">
-        <button type="button" onClick={onStart} className="h-14 rounded-2xl bg-primary text-lg font-extrabold text-on-primary">{t.tryDemo}</button>
-        <p className="text-sm text-mute">{t.demoNote}</p>
+        {onCreate && <button type="button" onClick={onCreate} className="h-14 rounded-2xl bg-primary text-lg font-extrabold text-on-primary">{t.createGroup}</button>}
+        <button type="button" onClick={onDemo} className={`h-14 rounded-2xl text-lg font-extrabold ${onCreate ? 'bg-chip' : 'bg-primary text-on-primary'}`}>{t.tryDemo}</button>
+        <p className="text-sm text-mute">{onCreate ? t.noGroupsText : t.demoNote}</p>
         <p className="text-sm text-mute">{t.disclaimer}</p>
       </div>
     </main>
   )
 }
 
-export default function App() {
-  const [stored, setStored] = useStoredState<Data | null>('toma.data', null, dataCodec)
+export default function App({ cloud = defaultCloud }: { cloud?: Cloud | null }) {
+  const [mode, setMode] = useStoredState<Mode>('toma.mode', null)
+  const [demo, setDemo] = useStoredState<Data | null>('toma.data', null, dataCodec)
   const [lang, setLang] = useStoredState<Lang>('toma.lang', initialLang())
   const [theme, setTheme] = useStoredState<Theme>('toma.theme', 'auto')
   const [tab, setTab] = useState<'now' | ID>('now')
   const [panel, setPanel] = useState<Panel>(null)
   const [confirm, setConfirm] = useState<Confirm | null>(null)
   const [toast, setToast] = useState<Toast | null>(null)
+  const [invite, setInvite] = useState(() => tokenFromHash(location.hash))
   const now = useNow()
   const t = dicts[lang]
   useTheme(theme)
   useEffect(() => { document.documentElement.lang = lang }, [lang])
 
-  // El historial se guarda 12 meses: lo anterior se borra al abrir la app.
-  useEffect(() => { setStored((d) => (d ? prune(d, new Date()) : d)) }, [setStored])
+  // Los datos antiguos de la demo (de antes de que hubiera grupos reales) siguen abriéndose.
+  const activeMode: Mode = mode ?? (demo ? 'demo' : null)
+
+  // El historial se guarda 12 meses: lo anterior se borra al abrir la app (en los grupos, lo hace el servidor).
+  useEffect(() => { setDemo((d) => (d ? prune(d, new Date()) : d)) }, [setDemo])
 
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const showToast = useCallback((next: Toast) => {
@@ -73,11 +85,21 @@ export default function App() {
     toastTimer.current = setTimeout(() => setToast(null), UNDO_MS)
   }, [])
   useEffect(() => () => clearTimeout(toastTimer.current), [])
+  const notify = useCallback((text: string) => showToast({ text }), [showToast])
 
-  const dispatch = useCallback((a: Action) => setStored((d) => (d ? reduce(d, a) : d)), [setStored])
+  const remote = useCloud(activeMode === 'cloud' ? cloud : null, {
+    onJoined: (name, group) => notify(t.joined(name, group)),
+    onRejected: () => notify(t.rejected),
+  })
+
+  const data = activeMode === 'cloud' ? remote.data : activeMode === 'demo' ? demo : null
+  const { dispatch: remoteDispatch, reload } = remote
+  const dispatch = useCallback(
+    (a: Action) => (activeMode === 'cloud' ? remoteDispatch(a) : setDemo((d) => (d ? reduce(d, a) : d))),
+    [activeMode, remoteDispatch, setDemo],
+  )
 
   const give = useCallback((medicineId: ID, at?: Date) => {
-    const data = stored
     if (!data) return
     const med = data.medicines.find((m) => m.id === medicineId)
     const patient = data.patients.find((p) => p.id === med?.patientId)
@@ -89,6 +111,7 @@ export default function App() {
     const commit = (early: boolean) => {
       const dose = {
         id: newId(), medicineId, at: when.toISOString(), by: data.me,
+        ...(data.meId ? { byId: data.meId } : {}),
         ...(early ? { early } : {}),
         ...(real.getTime() - when.getTime() > 2 * 60_000 ? { loggedAt: real.toISOString() } : {}),
       }
@@ -102,31 +125,65 @@ export default function App() {
       if (!isTooEarly(med, status, when) || !status.nextAt) return commit(false)
       setConfirm({ title: t.tooEarlyTitle, text: t.tooEarlyText(t.clock(status.nextAt)), ok: t.giveAnyway, onOk: () => commit(true) })
     }
-    const recent = recentByOther(status, data.me, real)
+    const recent = recentByOther(status, (d) => (d.byId && data.meId ? d.byId === data.meId : d.by === data.me), real)
     if (recent) {
       const mins = Math.floor((real.getTime() - new Date(recent.at).getTime()) / 60_000)
       setConfirm({ title: t.recentTitle(recent.by, mins), text: t.recentText, ok: t.giveAnyway, onOk: () => { setConfirm(null); checkEarly() } })
       return
     }
     checkEarly()
-  }, [stored, dispatch, showToast, t])
+  }, [data, dispatch, showToast, t])
 
   const api = useMemo<AppApi | null>(
-    () => (stored ? { t, data: stored, now, dispatch, give, openMedicine: (id) => setPanel({ kind: 'medicine', id }) } : null),
-    [t, stored, now, dispatch, give],
+    () => (data ? {
+      t, data, now, dispatch, give, notify,
+      openMedicine: (id) => setPanel({ kind: 'medicine', id }),
+      cloud: activeMode === 'cloud' ? cloud : null,
+      reload,
+    } : null),
+    [t, data, now, dispatch, give, notify, activeMode, cloud, reload],
   )
 
-  if (!api) return <Welcome lang={lang} onStart={() => setStored(sampleData(new Date()))} />
-
-  const data = api.data
-  const group = data.groups.find((g) => g.id === tab)
-  const tabs: [string, string][] = [['now', t.now], ...data.groups.map((g): [string, string] => [g.id, g.name])]
   const close = () => setPanel(null)
+  const startCloud = (groupId: ID | null) => {
+    setMode('cloud')
+    setPanel(null)
+    if (groupId) setTab(groupId)
+    void reload()
+  }
+  const createSheet = cloud && panel?.kind === 'create' && (
+    <CreateGroup t={t} cloud={cloud} myName={activeMode === 'cloud' ? data?.me ?? '' : ''} onCreated={startCloud} onClose={close} />
+  )
+
+  // Enlace de invitación (#/unirse/…): antes que nada.
+  if (invite && cloud) {
+    const done = (groupId: ID | null) => { history.replaceState(null, '', location.pathname); setInvite(null); startCloud(groupId) }
+    return <Join t={t} cloud={cloud} token={invite} myName={activeMode === 'cloud' ? data?.me ?? '' : ''} onJoined={done} onCancel={() => { history.replaceState(null, '', location.pathname); setInvite(null) }} />
+  }
+
+  // Grupos reales: cargando por primera vez.
+  if (activeMode === 'cloud' && !data) {
+    return <main className="grid min-h-dvh place-items-center"><p role="status" className="flex items-center gap-2 font-bold text-mute"><Logo /> {t.loading}</p></main>
+  }
+
+  if (!api) {
+    return (
+      <>
+        <Welcome t={t} onDemo={() => { setDemo(sampleData(new Date())); setMode('demo') }} onCreate={cloud ? () => setPanel({ kind: 'create' }) : undefined} />
+        {createSheet}
+      </>
+    )
+  }
+
+  const group = api.data.groups.find((g) => g.id === tab)
+  const tabs: [string, string][] = [['now', t.now], ...api.data.groups.map((g): [string, string] => [g.id, g.name])]
+  const noGroups = activeMode === 'cloud' && api.data.groups.length === 0
+  const syncText = activeMode === 'cloud' ? (remote.sync === 'offline' ? t.offline : remote.pending > 0 ? t.saving : null) : null
 
   return (
     <AppContext.Provider value={api}>
       {/* Con una ventana abierta, el fondo no se puede tocar ni lo lee el lector de pantalla. */}
-      <div className="mx-auto flex min-h-dvh max-w-lg flex-col" {...(panel || confirm ? { inert: "" } : {})}>
+      <div className="mx-auto flex min-h-dvh max-w-lg flex-col" {...(panel || confirm ? { inert: '' } : {})}>
         <header className="flex items-center justify-between gap-3 px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-1">
           <div className="flex items-center gap-2.5">
             <Logo />
@@ -139,6 +196,7 @@ export default function App() {
             </button>
           </div>
         </header>
+        {syncText && <p role="status" className="mx-5 rounded-xl bg-chip px-3 py-1.5 text-sm font-bold text-mute">{syncText}</p>}
 
         <nav aria-label={t.nav} className="flex gap-1.5 overflow-x-auto px-5 pt-2.5 pb-3.5">
           {tabs.map(([id, label]) => (
@@ -152,17 +210,29 @@ export default function App() {
               {label}
             </button>
           ))}
+          {api.cloud && (
+            <button type="button" onClick={() => setPanel({ kind: 'create' })} aria-label={t.newGroup} className="shrink-0 rounded-xl border-[1.5px] border-dashed border-line px-3.5 py-2 text-sm font-extrabold text-mute">
+              +
+            </button>
+          )}
         </nav>
 
         <main className="flex-1 px-4 pb-28">
           <h2 className="sr-only">{group ? group.name : t.now}</h2>
-          {group ? <Pillbox groupId={group.id} /> : <NowView />}
+          {noGroups ? (
+            <div className="rounded-[18px] bg-card p-5">
+              <p className="text-lg font-black">{t.noGroupsTitle}</p>
+              <p className="mt-1 text-mute">{t.noGroupsText}</p>
+              <button type="button" onClick={() => setPanel({ kind: 'create' })} className="mt-4 h-12 w-full rounded-2xl bg-primary font-extrabold text-on-primary">{t.createGroup}</button>
+            </div>
+          ) : group ? <Pillbox groupId={group.id} /> : <NowView />}
         </main>
 
         {group && (
           <footer className="fixed inset-x-0 bottom-0 z-10 mx-auto flex max-w-lg gap-2 bg-gradient-to-t from-bg from-70% to-transparent px-4 pt-6 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
             <button type="button" onClick={() => setPanel({ kind: 'add' })} className="h-13 flex-1 rounded-2xl bg-primary text-base font-extrabold text-on-primary">+ {t.addMedicine}</button>
-            <button type="button" onClick={() => setPanel({ kind: 'history' })} className="h-13 rounded-2xl bg-chip px-5 font-extrabold">{t.history}</button>
+            <button type="button" onClick={() => setPanel({ kind: 'history' })} className="h-13 rounded-2xl bg-chip px-4 font-extrabold">{t.history}</button>
+            {api.cloud && <button type="button" onClick={() => setPanel({ kind: 'group' })} className="h-13 rounded-2xl bg-chip px-4 font-extrabold">{t.group}</button>}
           </footer>
         )}
       </div>
@@ -170,6 +240,8 @@ export default function App() {
       {panel?.kind === 'medicine' && <MedicineSheet medicineId={panel.id} onClose={close} />}
       {panel?.kind === 'add' && group && <AddMedicine groupId={group.id} onClose={close} />}
       {panel?.kind === 'history' && group && <History groupId={group.id} onClose={close} />}
+      {panel?.kind === 'group' && group && <GroupSheet groupId={group.id} onClose={close} onLeft={() => { setPanel(null); setTab('now') }} />}
+      {createSheet}
       {panel?.kind === 'settings' && (
         <Settings
           onClose={close}
@@ -177,7 +249,7 @@ export default function App() {
           setLang={setLang}
           theme={theme}
           setTheme={setTheme}
-          onReset={() => { setPanel(null); setTab('now'); setStored(null) }}
+          onReset={activeMode === 'demo' ? () => { setPanel(null); setTab('now'); setDemo(null); setMode(null) } : undefined}
         />
       )}
 

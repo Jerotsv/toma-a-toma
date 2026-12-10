@@ -101,9 +101,9 @@ describe('avisos', () => {
 
   it('avisa si otra persona la acaba de dar, no si fuiste tú', () => {
     const s = statusOf(fixed(), [dose('09:00', 'Mamá')], at('09:04'))
-    expect(recentByOther(s, 'Papá', at('09:04'))?.by).toBe('Mamá')
-    expect(recentByOther(s, 'Mamá', at('09:04'))).toBeUndefined()
-    expect(recentByOther(s, 'Papá', at('09:30'))).toBeUndefined()
+    expect(recentByOther(s, (d) => d.by === 'Papá', at('09:04'))?.by).toBe('Mamá')
+    expect(recentByOther(s, (d) => d.by === 'Mamá', at('09:04'))).toBeUndefined()
+    expect(recentByOther(s, (d) => d.by === 'Papá', at('09:30'))).toBeUndefined()
   })
 })
 

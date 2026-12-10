@@ -23,8 +23,11 @@ export const groupOfMedicine = (data: Data, medicineId: ID): ID | undefined => {
   return data.patients.find((p) => p.id === med?.patientId)?.groupId
 }
 
+/** ¿Este miembro eres tú? En los grupos reales se mira el usuario; en la demo, el nombre. */
+export const isMe = (data: Data, m: { userId?: ID; name: string }): boolean => (m.userId && data.meId ? m.userId === data.meId : m.name === data.me)
+
 export const isAdmin = (data: Data, groupId: ID | undefined): boolean =>
-  !!groupId && data.members.some((m) => m.groupId === groupId && m.name === data.me && m.admin)
+  !!groupId && data.members.some((m) => m.groupId === groupId && isMe(data, m) && m.admin)
 
 export function reduce(data: Data, action: Action): Data {
   switch (action.type) {
@@ -71,8 +74,8 @@ export function reduce(data: Data, action: Action): Data {
       return {
         ...data,
         me: name,
-        members: data.members.map((m) => (m.name === old ? { ...m, name } : m)),
-        doses: data.doses.map((d) => (d.by === old ? { ...d, by: name } : d)),
+        members: data.members.map((m) => (isMe(data, m) ? { ...m, name } : m)),
+        doses: data.doses.map((d) => ((d.byId && data.meId ? d.byId === data.meId : d.by === old) ? { ...d, by: name } : d)),
       }
     }
     case 'replace':
