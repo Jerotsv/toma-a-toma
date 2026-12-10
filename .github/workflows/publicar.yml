@@ -35,6 +35,8 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_KEY: ${{ vars.VITE_SUPABASE_KEY }}
+          # La clave pública de los avisos (la privada solo la tiene el servidor).
+          VITE_VAPID_PUBLIC_KEY: ${{ vars.VITE_VAPID_PUBLIC_KEY }}
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
@@ -54,6 +56,43 @@ jobs:
         run: npx supabase db start
       - name: Reglas de seguridad (si fallan, no se publica)
         run: npm run test:db
+
+  # La función que manda los avisos (supabase/functions/avisos), con sus claves.
+  # Necesita el secreto SUPABASE_ACCESS_TOKEN (token personal de Supabase) y VAPID_PRIVATE_KEY;
+  # mientras falten, este paso se salta y la web se publica igual.
+  funcion-avisos:
+    needs: [build, base-de-datos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+      VAPID_PUBLIC_KEY: ${{ vars.VITE_VAPID_PUBLIC_KEY }}
+      SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+    steps:
+      - name: ¿Están las claves?
+        id: claves
+        run: |
+          if [ -n "$SUPABASE_ACCESS_TOKEN" ] && [ -n "$VAPID_PRIVATE_KEY" ] && [ -n "$VAPID_PUBLIC_KEY" ]; then
+            echo "listo=si" >> "$GITHUB_OUTPUT"
+          else
+            echo "Faltan SUPABASE_ACCESS_TOKEN, VAPID_PRIVATE_KEY o VITE_VAPID_PUBLIC_KEY: no se publica la función de avisos."
+          fi
+      - if: steps.claves.outputs.listo == 'si'
+        uses: actions/checkout@v7
+      - if: steps.claves.outputs.listo == 'si'
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - if: steps.claves.outputs.listo == 'si'
+        run: npm ci
+      - name: Publicar la función de avisos
+        if: steps.claves.outputs.listo == 'si'
+        run: |
+          REF=$(echo "$SUPABASE_URL" | sed -E 's#https://([^.]+)\..*#\1#')
+          npx supabase secrets set --project-ref "$REF" VAPID_PUBLIC_KEY="$VAPID_PUBLIC_KEY" VAPID_PRIVATE_KEY="$VAPID_PRIVATE_KEY"
+          npx supabase functions deploy avisos --project-ref "$REF" --no-verify-jwt
 
   deploy:
     needs: [build, base-de-datos]

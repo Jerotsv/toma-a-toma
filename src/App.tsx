@@ -4,6 +4,7 @@ import { isData, newId, prune, reduce, type Action } from './data/store'
 import { sampleData } from './data/sample'
 import { cloud as defaultCloud } from './data/supabase'
 import type { Cloud } from './data/cloud'
+import { syncPush } from './data/push'
 import { useCloud } from './data/useCloud'
 import { isTooEarly, recentByOther, statusOf } from './domain/schedule'
 import type { Data, ID } from './domain/types'
@@ -95,6 +96,11 @@ export default function App({ cloud = defaultCloud }: { cloud?: Cloud | null }) 
   })
 
   const data = activeMode === 'cloud' ? remote.data : activeMode === 'demo' ? demo : null
+  // Si este móvil ya tenía los avisos, el servidor se entera de su idioma y de la sesión actual.
+  const loaded = !!data
+  useEffect(() => {
+    if (activeMode === 'cloud' && loaded && cloud?.avisos) syncPush(cloud.avisos, lang).catch(() => {})
+  }, [activeMode, loaded, cloud, lang])
   const { dispatch: remoteDispatch, reload } = remote
   const dispatch = useCallback(
     (a: Action) => (activeMode === 'cloud' ? remoteDispatch(a) : setDemo((d) => (d ? reduce(d, a) : d))),

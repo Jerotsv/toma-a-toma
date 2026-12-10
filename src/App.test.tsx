@@ -56,7 +56,12 @@ describe('dar una toma', () => {
   })
 
   it('avisa si es antes de tiempo y lo marca en el historial', async () => {
-    const user = start((d) => d)
+    // La di yo hace una hora: la siguiente es dentro de 7 h, a cualquier hora del día que se pase la prueba.
+    const user = start((d) => {
+      const hourAgo = Date.now() - 3_600_000
+      d.doses = d.doses.filter((x) => x.medicineId !== 'amoxicilina' || Date.parse(x.at) < hourAgo)
+      d.doses.push({ id: 'hace-1h', medicineId: 'amoxicilina', at: new Date(hourAgo).toISOString(), by: 'Papá' })
+    })
     await openTab(user, 'Casa')
     await user.click(screen.getByRole('button', { name: 'Amoxicilina de Lucía' }))
     await user.click(within(screen.getByRole('dialog', { name: 'Amoxicilina' })).getByRole('button', { name: 'Dar ahora' }))

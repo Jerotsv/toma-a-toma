@@ -449,6 +449,11 @@
     }
   },
 
+  // La función «avisos» no lleva sesión de usuario: la llama pg_cron con la clave del Vault (ella la comprueba).
+  "functions": {
+    "avisos": { "verify_jwt": false }
+  },
+
   "edge_runtime": {
     "enabled": true,
     // Supported request policies: `oneshot`, `per_worker`.

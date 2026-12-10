@@ -1,7 +1,7 @@
 // Las reglas de las tomas: cuándo toca la siguiente, si es demasiado pronto, en qué día del tratamiento
 // vamos… Funciones puras (sin pantalla ni base de datos): reciben «ahora» y devuelven el resultado.
 // La app nunca recomienda dosis: solo aplica lo que la familia ha apuntado.
-import type { Dose, ID, Medicine } from './types'
+import type { Dose, ID, Medicine } from './types.ts'
 
 export const HOUR = 3_600_000
 export const DAY = 24 * HOUR

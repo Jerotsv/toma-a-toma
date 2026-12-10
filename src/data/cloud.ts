@@ -145,6 +145,25 @@ export interface Cloud {
    * escuchan sus miembros). Devuelve la función para dejar de escuchar.
    */
   listen(groupIds: ID[], onChange: () => void): () => void
+  /** Avisos en el móvil (ver supabase/functions/avisos). */
+  avisos?: Avisos
+}
+
+/** Un móvil con los avisos activados: su dirección y sus claves (las da el navegador). */
+export interface PushDevice { endpoint: string; p256dh: string; auth: string }
+/** Horas de silencio, «HH:MM» (pueden cruzar la medianoche). */
+export interface Quiet { from: string; to: string }
+/** Qué avisos quieres en un grupo. Si no has elegido: cuando toca, sí; cuando otro da una toma, no. */
+export interface GroupNotify { due: boolean; given: boolean }
+export const DEFAULT_GROUP_NOTIFY: GroupNotify = { due: true, given: false }
+
+export interface Avisos {
+  save(device: PushDevice, lang: 'es' | 'en'): Promise<void>
+  remove(endpoint: string): Promise<void>
+  quiet(): Promise<Quiet | null>
+  setQuiet(quiet: Quiet | null, tz: string): Promise<void>
+  group(groupId: ID): Promise<GroupNotify>
+  setGroup(groupId: ID, value: GroupNotify): Promise<void>
 }
 
 export function createCloud(sb: SupabaseClient): Cloud {
@@ -215,6 +234,27 @@ export function createCloud(sb: SupabaseClient): Cloud {
         }
       }, () => {})
       return () => { stopped = true; for (const c of channels) void sb.removeChannel(c) }
+    },
+    avisos: {
+      save: (d, lang) => rpc('save_push', { p_endpoint: d.endpoint, p_p256dh: d.p256dh, p_auth: d.auth, p_lang: lang }),
+      remove: (endpoint) => rpc('delete_push', { p_endpoint: endpoint }),
+      async quiet() {
+        const rows = await ok<{ quiet_from: string | null; quiet_to: string | null }[]>(sb.from('notify_settings').select('quiet_from,quiet_to'))
+        const r = rows[0]
+        return r?.quiet_from && r.quiet_to ? { from: r.quiet_from.slice(0, 5), to: r.quiet_to.slice(0, 5) } : null
+      },
+      async setQuiet(quiet, tz) {
+        const me = await session()
+        await ok(sb.from('notify_settings').upsert({ user_id: me, quiet_from: quiet?.from ?? null, quiet_to: quiet?.to ?? null, tz }))
+      },
+      async group(groupId) {
+        const rows = await ok<GroupNotify[]>(sb.from('notify_prefs').select('due,given').eq('group_id', groupId))
+        return rows[0] ?? DEFAULT_GROUP_NOTIFY
+      },
+      async setGroup(groupId, value) {
+        const me = await session()
+        await ok(sb.from('notify_prefs').upsert({ user_id: me, group_id: groupId, due: value.due, given: value.given }))
+      },
     },
   }
 }

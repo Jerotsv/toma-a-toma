@@ -4,6 +4,7 @@ import { useApp } from '../app-context'
 import { isAdmin, isMe } from '../data/store'
 import type { ID } from '../domain/types'
 import { Sheet } from './Sheet'
+import { GroupNotifySection } from './Notifications'
 
 /** Dirección del enlace de invitación: la app con #/unirse/<código> (funciona en GitHub Pages). */
 export function inviteUrl(token: string, base = `${location.origin}${location.pathname}`) {
@@ -67,6 +68,8 @@ export function GroupSheet({ groupId, onClose, onLeft }: { groupId: ID; onClose:
           })}
         </ul>
       </section>
+
+      <GroupNotifySection groupId={groupId} />
 
       {admin && (
         <section aria-labelledby="invite" className="mb-5 flex flex-col gap-2">

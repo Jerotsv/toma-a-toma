@@ -3,6 +3,7 @@ import { useApp } from '../app-context'
 import type { Lang } from '../i18n'
 import type { Theme } from '../hooks/useTheme'
 import { Sheet } from './Sheet'
+import { NotifySettings } from './Notifications'
 
 interface Props {
   onClose: () => void
@@ -50,6 +51,7 @@ export function Settings({ onClose, lang, setLang, theme, setTheme, onReset }: P
           <Options legend={t.theme} value={theme} options={[['auto', t.themes.auto], ['light', t.themes.light], ['dark', t.themes.dark]]} onChange={setTheme} />
           <p className="mt-1.5 text-xs text-mute">{t.themeHint}</p>
         </div>
+        <NotifySettings lang={lang} />
         <p className="text-sm text-mute">{t.privacy}</p>
         <p className="text-sm text-mute">{t.disclaimer}</p>
         {!onReset ? null : confirmReset ? (
