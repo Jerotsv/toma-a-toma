@@ -3,7 +3,7 @@
 -- Ana y Beto están en «Casa»; Caro no.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(20);
+select plan(21);
 
 insert into auth.users (id, email, is_anonymous) values
   ('00000000-0000-0000-0000-00000000000a', null, true),
@@ -72,6 +72,7 @@ select is(public.avisos_clave_ok(repeat('y', 40)), false, 'con otra, no');
 select is(public.avisos_clave_ok(null), false, 'ni sin clave');
 select is(has_function_privilege('authenticated', 'public.avisos_clave_ok(text)', 'execute'), false, 'los usuarios no pueden ni probar claves');
 select is(has_table_privilege('anon', 'public.notify_prefs', 'select'), false, 'y sin sesión no se ve nada de los avisos');
+select is(has_function_privilege('anon', 'public.save_push(text, text, text, text)', 'execute') or has_function_privilege('anon', 'public.delete_push(text)', 'execute'), false, 'ni se pueden activar o quitar avisos');
 
 select * from finish();
 rollback;
