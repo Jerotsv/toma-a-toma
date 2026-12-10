@@ -13,7 +13,8 @@ export type Action =
   | { type: 'addPatient'; patient: Patient }
   | { type: 'addMedicine'; medicine: Medicine }
   | { type: 'stopMedicine'; medicineId: ID; at: string }
-  | { type: 'extend'; medicineId: ID; days: number }
+  /** `at`: cuándo se amplía. Si el tratamiento ya había terminado, los días se cuentan desde ese momento. */
+  | { type: 'extend'; medicineId: ID; days: number; at?: string }
   | { type: 'moveNext'; medicineId: ID; at: string; setAt: string }
   | { type: 'setMe'; name: string }
   | { type: 'replace'; data: Data }
@@ -21,6 +22,19 @@ export type Action =
 export const groupOfMedicine = (data: Data, medicineId: ID): ID | undefined => {
   const med = data.medicines.find((m) => m.id === medicineId)
   return data.patients.find((p) => p.id === med?.patientId)?.groupId
+}
+
+/**
+ * Días de tratamiento tras ampliarlo `n` días. Si ya había terminado (o estaba parado) antes de `at`,
+ * los días se suman desde entonces: ampliar 3 días un tratamiento que acabó hace una semana da 3 días más desde hoy.
+ */
+export function extendedDays(med: Medicine, n: number, at?: string): number | null {
+  if (med.days == null || !(n > 0)) return med.days
+  if (!at) return med.days + n
+  const start = new Date(med.startsAt).getTime()
+  const end = Math.min(start + med.days * DAY, med.stoppedAt ? new Date(med.stoppedAt).getTime() : Infinity)
+  const from = Math.max(end, new Date(at).getTime())
+  return Math.ceil((from - start) / DAY) + n
 }
 
 /** ¿Este miembro eres tú? En los grupos reales se mira el usuario; en la demo, el nombre. */
@@ -54,7 +68,7 @@ export function reduce(data: Data, action: Action): Data {
       return {
         ...data,
         medicines: data.medicines.map((m) =>
-          m.id === action.medicineId && m.days != null ? { ...m, days: m.days + action.days, stoppedAt: undefined } : m,
+          m.id === action.medicineId && m.days != null ? { ...m, days: extendedDays(m, action.days, action.at), stoppedAt: undefined } : m,
         ),
       }
     case 'moveNext':
@@ -97,5 +111,13 @@ export function isData(v: unknown): v is Data {
   return typeof d.me === 'string' && ['groups', 'members', 'patients', 'medicines', 'doses'].every((k) => Array.isArray(d[k]))
 }
 
-export const newId = (): ID =>
-  typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : Math.random().toString(36).slice(2)
+/** Identificador único (UUID v4): lo crea el móvil, así una toma guardada sin conexión no se duplica al enviarla. */
+export function newId(): ID {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  // Navegadores antiguos (p. ej. iPhone con iOS < 15.4): el mismo formato con getRandomValues.
+  const b = crypto.getRandomValues(new Uint8Array(16))
+  b[6] = (b[6] & 0x0f) | 0x40
+  b[8] = (b[8] & 0x3f) | 0x80
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('')
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
+}

@@ -39,9 +39,18 @@ describe('filas de la base de datos → app', () => {
 
   it('si quien dio una toma ya no está, se ve el nombre que tenía', () => {
     const d = fromRows(rows())
-    expect(d.doses[1]).toMatchObject({ by: 'Luis', early: true, loggedAt: '2026-12-08T21:00:00Z' })
+    expect(d.doses[1]).toMatchObject({ by: 'Luis', early: true, loggedAt: '2026-12-08T21:00:00.000Z' })
     expect(d.doses[1].byId).toBeUndefined()
   })
+})
+
+it('las fechas del servidor quedan en el mismo formato que las del móvil (para ordenarlas bien)', () => {
+  const r = rows()
+  r.doses[0].at = '2026-12-09 20:00:00+00'
+  r.medicines[0].starts_at = '2026-12-01T21:00:00+01:00'
+  const d = fromRows(r)
+  expect(d.doses[0].at).toBe('2026-12-09T20:00:00.000Z')
+  expect(d.medicines[0].startsAt).toBe('2026-12-01T20:00:00.000Z')
 })
 
 describe('acciones → peticiones', () => {
@@ -61,6 +70,8 @@ describe('acciones → peticiones', () => {
   it('ampliar suma días a los que tenía; cambiar la hora y parar', () => {
     const withDays: Data = { ...data, medicines: [{ ...data.medicines[0], days: 7 }] }
     expect(toRequests({ type: 'extend', medicineId: 'm', days: 3 }, withDays)[0]).toMatchObject({ values: { days: 10, stopped_at: null } })
+    // Terminó el 8 (empezó el 1 a las 20:00, 7 días): ampliado el 20, dura hasta 3 días después del 20.
+    expect(toRequests({ type: 'extend', medicineId: 'm', days: 3, at: '2026-12-20T10:00:00Z' }, withDays)[0]).toMatchObject({ values: { days: 22 } })
     expect(toRequests({ type: 'moveNext', medicineId: 'm', at: 'A', setAt: 'B' }, data)[0]).toMatchObject({ values: { next_at: 'A', next_set_at: 'B' } })
     expect(toRequests({ type: 'stopMedicine', medicineId: 'm', at: 'A' }, data)[0]).toMatchObject({ values: { stopped_at: 'A' } })
   })

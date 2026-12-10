@@ -63,19 +63,23 @@ export function AddMedicine({ groupId, onClose }: { groupId: string; onClose: ()
   const [tried, setTried] = useState(false)
 
   const partners = data.medicines.filter((m) => m.patientId === patientId && m.kind === 'asNeeded' && !m.alternateWith)
-  const missing = {
-    pName: patientId === NEW && !pName.trim(),
-    name: !name.trim(),
-    amount: !amount.trim(),
-    every: !(Number(every) > 0),
-    days: ends === 'days' && !(Number(days) >= 1),
+  // Los mismos límites que la base de datos: así nunca se rechaza un cambio que la app dio por bueno.
+  const inRange = (v: string, min: number, max: number, int = true) => v.trim() !== '' && Number(v) >= min && Number(v) <= max && (!int || Number.isInteger(Number(v)))
+  const problems: Record<'pName' | 'name' | 'amount' | 'every' | 'maxPerDay' | 'startsAt' | 'days', string | null> = {
+    pName: patientId === NEW && !pName.trim() ? t.required : null,
+    name: !name.trim() ? t.required : null,
+    amount: !amount.trim() ? t.required : null,
+    every: !every.trim() ? t.required : !inRange(every, 0.5, 168, false) ? t.outOfRange(0.5, 168) : null,
+    maxPerDay: kind === 'asNeeded' && maxPerDay.trim() && !inRange(maxPerDay, 1, 24) ? t.outOfRange(1, 24) : null,
+    startsAt: Number.isNaN(new Date(startsAt).getTime()) ? t.required : null,
+    days: ends === 'days' && !inRange(days, 1, 365) ? t.outOfRange(1, 365) : null,
   }
-  const err = (k: keyof typeof missing) => (tried && missing[k] ? <span className="text-sm font-bold text-accent-ink">{t.required}</span> : null)
+  const err = (k: keyof typeof problems) => (tried && problems[k] ? <span role="alert" className="text-sm font-bold text-accent-ink">{problems[k]}</span> : null)
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
     setTried(true)
-    if (Object.values(missing).some(Boolean)) return
+    if (Object.values(problems).some(Boolean)) return
     let pid = patientId
     if (pid === NEW) {
       const used = new Set(patients.map((p) => p.tint))
@@ -127,7 +131,7 @@ export function AddMedicine({ groupId, onClose }: { groupId: string; onClose: ()
         {err('amount')}
         <Choice legend={t.kind} value={kind} options={[['fixed', t.fixed], ['asNeeded', t.asNeeded.replace(/^./, (c) => c.toUpperCase())]]} onChange={setKind} />
         <Field label={kind === 'fixed' ? t.everyHours : t.minHours}>
-          <input type="number" inputMode="numeric" min={1} max={168} value={every} onChange={(e) => setEvery(e.target.value)} className={input} />
+          <input type="number" inputMode="decimal" min={0.5} max={168} step={0.5} value={every} onChange={(e) => setEvery(e.target.value)} className={input} />
         </Field>
         {err('every')}
         {kind === 'asNeeded' && (
@@ -135,9 +139,11 @@ export function AddMedicine({ groupId, onClose }: { groupId: string; onClose: ()
             <input type="number" inputMode="numeric" min={1} max={24} value={maxPerDay} onChange={(e) => setMaxPerDay(e.target.value)} className={input} />
           </Field>
         )}
+        {err('maxPerDay')}
         <Field label={t.startsAt}>
           <input type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} className={input} />
         </Field>
+        {err('startsAt')}
         <Choice legend={t.duration} value={ends} options={[['days', t.days], ['never', t.noEnd]]} onChange={setEnds} />
         {ends === 'days' && (
           <Field label={t.daysCount}>

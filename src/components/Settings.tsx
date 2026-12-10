@@ -31,14 +31,14 @@ function Options<T extends string>({ legend, value, options, onChange }: { legen
 }
 
 export function Settings({ onClose, lang, setLang, theme, setTheme, onReset }: Props) {
-  const { t, data, dispatch } = useApp()
+  const { t, data, dispatch, notify } = useApp()
   const [name, setName] = useState(data.me)
   const [confirmReset, setConfirmReset] = useState(false)
 
   return (
     <Sheet title={t.settings} onClose={onClose} closeLabel={t.close}>
       <div className="flex flex-col gap-5">
-        <form onSubmit={(e) => { e.preventDefault(); dispatch({ type: 'setMe', name }) }} className="flex flex-col gap-1">
+        <form onSubmit={(e) => { e.preventDefault(); dispatch({ type: 'setMe', name }); notify(t.saved) }} className="flex flex-col gap-1">
           <label htmlFor="me" className="font-extrabold">{t.yourName}</label>
           <div className="flex gap-2">
             <input id="me" value={name} onChange={(e) => setName(e.target.value)} maxLength={30} autoComplete="nickname" className="h-12 min-w-0 flex-1 rounded-2xl border-[1.5px] border-line bg-bg px-3 font-semibold" />

@@ -142,3 +142,11 @@ describe('pastillero', () => {
     expect(timeLeft(at('20:00'), at('14:40'))).toEqual({ h: 0, m: 0 })
   })
 })
+
+describe('medicinas paradas', () => {
+  it('se ven paradas al momento, aunque el reloj de quien la paró vaya por delante', () => {
+    const now = new Date('2026-12-10T15:00:00Z')
+    const med = { id: 'm', patientId: 'p', name: 'X', amount: '1', kind: 'fixed' as const, everyHours: 8, startsAt: '2026-12-01T08:00:00Z', days: null, stoppedAt: '2026-12-10T15:00:40Z' }
+    expect(statusOf(med, [], now).state).toBe('stopped')
+  })
+})

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isData, prune, reduce } from './store'
+import { extendedDays, isData, newId, prune, reduce } from './store'
 import { sampleData } from './sample'
 import { alternateTurn, statusOf } from '../domain/schedule'
 
@@ -88,6 +88,40 @@ describe('tratamientos terminados', () => {
     expect(amox(extended).days).toBe(10)
     expect(statusOf(amox(extended), extended.doses, later).state).not.toBe('finished')
     expect(reduce(d, { type: 'extend', medicineId: 'amoxicilina', days: 0 })).toBe(d)
+  })
+
+  it('si terminó hace días, ampliar cuenta desde hoy (no desde el final)', () => {
+    const weekLater = new Date(now.getTime() + 14 * 86_400_000)
+    const d = data()
+    const amox = (x: typeof d) => x.medicines.find((m) => m.id === 'amoxicilina')!
+    const extended = reduce(d, { type: 'extend', medicineId: 'amoxicilina', days: 3, at: weekLater.toISOString() })
+    const m = amox(extended)
+    expect(statusOf(m, extended.doses, weekLater).state).not.toBe('finished')
+    expect(statusOf(m, extended.doses, new Date(weekLater.getTime() + 2.9 * 86_400_000)).state).not.toBe('finished')
+    expect(statusOf(m, extended.doses, new Date(weekLater.getTime() + 4.1 * 86_400_000)).state).toBe('finished')
+  })
+
+  it('uno parado antes de tiempo también vuelve a contar desde hoy', () => {
+    const m = { id: 'x', patientId: 'p', name: 'X', amount: '1', kind: 'fixed' as const, everyHours: 8, startsAt: '2026-07-01T08:00:00Z', days: 10, stoppedAt: '2026-07-03T08:00:00Z' }
+    expect(extendedDays(m, 3, '2026-07-05T08:00:00Z')).toBe(7)
+    expect(extendedDays(m, 3)).toBe(13)
+    expect(extendedDays({ ...m, days: null }, 3, '2026-07-05T08:00:00Z')).toBeNull()
+  })
+})
+
+describe('identificadores', () => {
+  it('son UUID v4, también en navegadores sin crypto.randomUUID', () => {
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+    expect(newId()).toMatch(uuid)
+    const original = crypto.randomUUID
+    try {
+      Object.defineProperty(crypto, 'randomUUID', { value: undefined, configurable: true })
+      const ids = new Set(Array.from({ length: 50 }, newId))
+      expect(ids.size).toBe(50)
+      for (const id of ids) expect(id).toMatch(uuid)
+    } finally {
+      Object.defineProperty(crypto, 'randomUUID', { value: original, configurable: true })
+    }
   })
 })
 

@@ -53,10 +53,10 @@ export function tokenFromHash(hash: string): string | null {
   return m ? decodeURIComponent(m[1]) : null
 }
 
-function Screen({ children }: { children: ReactNode }) {
+function Screen({ appName, children }: { appName: string; children: ReactNode }) {
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-8 px-6 pt-[max(3rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
-      <div className="flex items-center gap-2.5"><Logo size={40} /><span className="text-2xl font-black">Toma a toma</span></div>
+      <div className="flex items-center gap-2.5"><Logo size={40} /><span className="text-2xl font-black">{appName}</span></div>
       {children}
     </main>
   )
@@ -67,6 +67,7 @@ export function Join({ t, cloud, token, myName, onJoined, onCancel }: { t: Dict;
   const [info, setInfo] = useState<'loading' | 'error' | null | { groupName: string; valid: boolean; alreadyMember: boolean }>('loading')
   const [me, setMe] = useState(myName)
   const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState<null | 'removed' | 'error'>(null)
 
   useEffect(() => {
     let alive = true
@@ -74,18 +75,20 @@ export function Join({ t, cloud, token, myName, onJoined, onCancel }: { t: Dict;
     return () => { alive = false }
   }, [cloud, token])
 
-  if (info === 'loading') return <Screen><p className="font-bold text-mute" role="status">{t.inviteChecking}</p></Screen>
-  if (info === 'error') return <Screen><p role="alert" className="font-bold">{t.error}</p><button type="button" onClick={onCancel} className="h-13 rounded-2xl bg-chip font-extrabold">{t.openApp}</button></Screen>
+  if (info === 'loading') return <Screen appName={t.appName}><p className="font-bold text-mute" role="status">{t.inviteChecking}</p></Screen>
+  if (info === 'error' || failed === 'removed') {
+    return <Screen appName={t.appName}><p role="alert" className="font-bold">{failed === 'removed' ? t.removedFromGroup : t.error}</p><button type="button" onClick={onCancel} className="h-13 rounded-2xl bg-chip font-extrabold">{t.openApp}</button></Screen>
+  }
   if (!info || !info.valid || info.alreadyMember) {
     return (
-      <Screen>
+      <Screen appName={t.appName}>
         <p role="alert" className="text-lg font-bold">{info?.alreadyMember ? t.alreadyIn : t.inviteInvalid}</p>
         <button type="button" onClick={info?.alreadyMember ? () => onJoined(null) : onCancel} className="h-13 rounded-2xl bg-primary font-extrabold text-on-primary">{t.openApp}</button>
       </Screen>
     )
   }
   return (
-    <Screen>
+    <Screen appName={t.appName}>
       <div>
         <h1 className="text-[2rem] leading-[1.1] font-black text-balance">{t.joinTitle(info.groupName)}</h1>
         <p className="mt-3 text-lg text-mute">{t.joinText}</p>
@@ -95,11 +98,17 @@ export function Join({ t, cloud, token, myName, onJoined, onCancel }: { t: Dict;
         onSubmit={async (e) => {
           e.preventDefault()
           if (!me.trim()) return
-          setBusy(true)
-          try { onJoined(await cloud.joinGroup(token, me.trim())) } catch { setInfo(null) } finally { setBusy(false) }
+          setBusy(true); setFailed(null)
+          try { onJoined(await cloud.joinGroup(token, me.trim())) } catch (err) {
+            // Caducado o anulado mientras tanto, te habían quitado del grupo o un fallo de conexión.
+            const code = (err as { code?: string } | null)?.code
+            if (code === 'P0002') setInfo(null)
+            else setFailed(code === '42501' ? 'removed' : 'error')
+          } finally { setBusy(false) }
         }}
       >
         <NameField label={t.myName} hint={t.myNameHint} value={me} onChange={setMe} />
+        {failed === 'error' && <p role="alert" className="text-sm font-bold text-accent-ink">{t.error}</p>}
         <button type="submit" disabled={busy || !me.trim()} className="h-14 rounded-2xl bg-primary text-lg font-extrabold text-on-primary disabled:opacity-50">{busy ? t.joining : t.join}</button>
         <p className="text-sm text-mute">{t.disclaimer}</p>
       </form>

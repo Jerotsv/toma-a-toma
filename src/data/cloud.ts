@@ -3,7 +3,7 @@
 // Las reglas de quién puede hacer qué están en la base de datos (supabase/migrations): la app no se fía de sí misma.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Data, Dose, ID, Medicine, Patient, Tint } from '../domain/types'
-import { HISTORY_DAYS, groupOfMedicine, type Action } from './store'
+import { HISTORY_DAYS, extendedDays, groupOfMedicine, type Action } from './store'
 import { DAY } from '../domain/schedule'
 
 // ─── Filas de la base de datos ───────────────────────────────────────────────────────────────────
@@ -22,6 +22,9 @@ export interface Rows {
   doses: { id: ID; group_id: ID; medicine_id: ID; at: string; given_by: ID | null; by_name: string; early: boolean; logged_at: string | null }[]
 }
 
+/** Fecha del servidor («2026-12-10 15:09:00+00») en el mismo formato que las del móvil («…T15:09:00.000Z»). */
+const iso = (v: string) => new Date(v).toISOString()
+
 /** Filas → datos de la app. El nombre de cada miembro sale de su perfil (si lo cambia, cambia en todo). */
 export function fromRows(r: Rows): Data {
   const names = new Map(r.profiles.map((p) => [p.id, p.name]))
@@ -32,22 +35,22 @@ export function fromRows(r: Rows): Data {
     groups: r.groups.map((g) => ({ id: g.id, name: g.name })),
     members: r.members
       .slice()
-      .sort((a, b) => a.joined_at.localeCompare(b.joined_at))
-      .map((m) => ({ groupId: m.group_id, userId: m.user_id, name: nameOf(m.user_id, '—'), admin: m.admin, joinedAt: m.joined_at })),
+      .sort((a, b) => Date.parse(a.joined_at) - Date.parse(b.joined_at))
+      .map((m) => ({ groupId: m.group_id, userId: m.user_id, name: nameOf(m.user_id, '—'), admin: m.admin, joinedAt: iso(m.joined_at) })),
     patients: r.patients.map((p): Patient => ({ id: p.id, groupId: p.group_id, name: p.name, type: p.type, tint: p.tint })),
     medicines: r.medicines.map((m): Medicine => ({
       id: m.id, patientId: m.patient_id, name: m.name, amount: m.amount, kind: m.kind, everyHours: Number(m.every_hours),
       ...(m.max_per_day ? { maxPerDay: m.max_per_day } : {}),
-      startsAt: m.starts_at, days: m.days,
+      startsAt: iso(m.starts_at), days: m.days,
       ...(m.alternate_with ? { alternateWith: m.alternate_with } : {}),
-      ...(m.next_at && m.next_set_at ? { nextOverride: { at: m.next_at, setAt: m.next_set_at, by: nameOf(m.next_set_by, '—') } } : {}),
-      ...(m.stopped_at ? { stoppedAt: m.stopped_at } : {}),
+      ...(m.next_at && m.next_set_at ? { nextOverride: { at: iso(m.next_at), setAt: iso(m.next_set_at), by: nameOf(m.next_set_by, '—') } } : {}),
+      ...(m.stopped_at ? { stoppedAt: iso(m.stopped_at) } : {}),
     })),
     doses: r.doses.map((d): Dose => ({
-      id: d.id, medicineId: d.medicine_id, at: d.at, by: nameOf(d.given_by, d.by_name),
+      id: d.id, medicineId: d.medicine_id, at: iso(d.at), by: nameOf(d.given_by, d.by_name),
       ...(d.given_by ? { byId: d.given_by } : {}),
       ...(d.early ? { early: true } : {}),
-      ...(d.logged_at ? { loggedAt: d.logged_at } : {}),
+      ...(d.logged_at ? { loggedAt: iso(d.logged_at) } : {}),
     })),
   }
 }
@@ -96,7 +99,7 @@ export function toRequests(a: Action, data: Data): Request[] {
     case 'extend': {
       const m = data.medicines.find((x) => x.id === a.medicineId)
       if (!m || m.days == null || !(a.days > 0)) return []
-      return [{ kind: 'update', table: 'medicines', id: a.medicineId, values: { days: m.days + a.days, stopped_at: null } }]
+      return [{ kind: 'update', table: 'medicines', id: a.medicineId, values: { days: extendedDays(m, a.days, a.at), stopped_at: null } }]
     }
     case 'moveNext':
       return [{ kind: 'update', table: 'medicines', id: a.medicineId, values: { next_at: a.at, next_set_at: a.setAt } }]
@@ -137,8 +140,11 @@ export interface Cloud {
   removeMember(groupId: ID, userId: ID): Promise<void>
   setAdmin(groupId: ID, userId: ID, admin: boolean): Promise<void>
   deleteGroup(groupId: ID): Promise<void>
-  /** Avisa cuando otro móvil cambia algo de tus grupos. Devuelve la función para dejar de escuchar. */
-  listen(onChange: () => void): () => void
+  /**
+   * Avisa cuando otro móvil cambia algo en estos grupos (cada grupo tiene su canal privado: solo lo
+   * escuchan sus miembros). Devuelve la función para dejar de escuchar.
+   */
+  listen(groupIds: ID[], onChange: () => void): () => void
 }
 
 export function createCloud(sb: SupabaseClient): Cloud {
@@ -155,7 +161,7 @@ export function createCloud(sb: SupabaseClient): Cloud {
     const since = new Date(Date.now() - HISTORY_DAYS * DAY).toISOString()
     const out: Rows['doses'] = []
     for (let from = 0; ; from += 1000) {
-      const page = await ok<Rows['doses']>(sb.from('doses').select('id,group_id,medicine_id,at,given_by,by_name,early,logged_at').gte('at', since).order('at').range(from, from + 999))
+      const page = await ok<Rows['doses']>(sb.from('doses').select('id,group_id,medicine_id,at,given_by,by_name,early,logged_at').gte('at', since).order('at').order('id').range(from, from + 999))
       out.push(...page)
       if (page.length < 1000) return out
     }
@@ -198,13 +204,17 @@ export function createCloud(sb: SupabaseClient): Cloud {
     removeMember: (groupId, userId) => rpc('remove_member', { p_group: groupId, p_user: userId }),
     setAdmin: (groupId, userId, admin) => rpc('set_admin', { p_group: groupId, p_user: userId, p_admin: admin }),
     deleteGroup: (groupId) => rpc('delete_group', { p_group: groupId }),
-    listen(onChange) {
-      const channel = sb.channel('cambios')
-      for (const table of ['groups', 'members', 'patients', 'medicines', 'doses']) {
-        channel.on('postgres_changes', { event: '*', schema: 'public', table }, onChange)
-      }
-      channel.subscribe()
-      return () => { void sb.removeChannel(channel) }
+    listen(groupIds, onChange) {
+      let stopped = false
+      const channels: ReturnType<SupabaseClient['channel']>[] = []
+      // El canal es privado: primero se le pasa la sesión al tiempo real para que compruebe que eres del grupo.
+      void sb.realtime.setAuth().then(() => {
+        if (stopped) return
+        for (const id of groupIds) {
+          channels.push(sb.channel(`grupo:${id}`, { config: { private: true } }).on('broadcast', { event: 'cambio' }, onChange).subscribe())
+        }
+      }, () => {})
+      return () => { stopped = true; for (const c of channels) void sb.removeChannel(c) }
     },
   }
 }

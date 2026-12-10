@@ -163,6 +163,16 @@ const es = {
   saving: 'Guardando…',
   rejected: 'No se pudo guardar un cambio: puede que ya no estés en el grupo.',
   error: 'Algo ha fallado. Comprueba la conexión e inténtalo otra vez.',
+  offlineFirst: 'Sin conexión. Para ver tus grupos la primera vez en este móvil hace falta internet.',
+  loadError: 'No se han podido cargar tus grupos.',
+  retry: 'Reintentar',
+  backToStart: 'Volver al inicio',
+  removedFromGroup: 'Te han quitado de este grupo. Si es un error, pide a un administrador que te invite otra vez.',
+  updateReady: 'Hay una versión nueva de la app.',
+  update: 'Actualizar',
+  saved: 'Guardado',
+  removed: (name: string) => `${name} ya no está en el grupo`,
+  outOfRange: (min: number, max: number) => `Tiene que estar entre ${min.toLocaleString('es-ES')} y ${max.toLocaleString('es-ES')}.`,
 }
 
 export type Dict = typeof es
@@ -327,6 +337,16 @@ const en: Dict = {
   saving: 'Saving…',
   rejected: "A change couldn't be saved: you may no longer be in the group.",
   error: 'Something went wrong. Check your connection and try again.',
+  offlineFirst: "You're offline. The first time on this phone you need internet to see your groups.",
+  loadError: "Your groups couldn't be loaded.",
+  retry: 'Try again',
+  backToStart: 'Back to start',
+  removedFromGroup: 'You were removed from this group. If that was a mistake, ask an admin to invite you again.',
+  updateReady: 'A new version of the app is ready.',
+  update: 'Update',
+  saved: 'Saved',
+  removed: (name: string) => `${name} is no longer in the group`,
+  outOfRange: (min: number, max: number) => `It must be between ${min} and ${max}.`,
 }
 
 export const dicts: Record<Lang, Dict> = { es, en }

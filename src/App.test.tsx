@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
 import { sampleData } from './data/sample'
@@ -9,6 +9,7 @@ import { inviteUrl } from './components/GroupSheet'
 import { tokenFromHash } from './components/Onboarding'
 import type { Cloud } from './data/cloud'
 import type { Data } from './domain/types'
+import { updateReady } from './update'
 
 function start(seed?: (d: ReturnType<typeof sampleData>) => void) {
   localStorage.setItem('toma.lang', '"es"')
@@ -123,6 +124,23 @@ describe('añadir medicina', () => {
     expect(within(form).getAllByText('Falta rellenar este dato.')).toHaveLength(2)
   })
 
+  it('no deja poner valores que no tienen sentido (los mismos límites que el servidor)', async () => {
+    const user = start((d) => d)
+    await openTab(user, 'Casa')
+    await user.click(screen.getByRole('button', { name: '+ Añadir medicina' }))
+    const form = screen.getByRole('dialog', { name: 'Añadir medicina' })
+    await user.type(within(form).getByLabelText('Medicina'), 'X')
+    await user.type(within(form).getByLabelText('Cantidad'), '1')
+    await user.clear(within(form).getByLabelText('Cada cuántas horas'))
+    await user.type(within(form).getByLabelText('Cada cuántas horas'), '200')
+    await user.clear(within(form).getByLabelText('Número de días'))
+    await user.type(within(form).getByLabelText('Número de días'), '0')
+    await user.click(within(form).getByRole('button', { name: 'Añadir medicina' }))
+    expect(within(form).getByText('Tiene que estar entre 0,5 y 168.')).toBeInTheDocument()
+    expect(within(form).getByText('Tiene que estar entre 1 y 365.')).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Añadir medicina' })).toBeInTheDocument()
+  })
+
   it('añade una mascota con su medicina y aparece en el pastillero', async () => {
     const user = start((d) => d)
     await openTab(user, 'Casa')
@@ -180,7 +198,8 @@ describe('horas escritas a mano', () => {
 
 describe('grupos reales', () => {
   // Un servidor de mentira con un grupo ya creado: lo justo para probar las pantallas.
-  function fakeCloud(): Cloud & { joined: string[] } {
+  function fakeCloud(opts: { offline?: boolean; joinError?: string } = {}): Cloud & { joined: string[]; online: () => void } {
+    let offline = !!opts.offline
     const data: Data = {
       me: 'Jero', meId: 'me', groups: [{ id: 'g', name: 'Papás' }],
       members: [{ groupId: 'g', userId: 'me', name: 'Jero', admin: true }, { groupId: 'g', userId: 'marta', name: 'Marta', admin: false }],
@@ -189,15 +208,17 @@ describe('grupos reales', () => {
     const joined: string[] = []
     return {
       joined,
+      online: () => { offline = false },
       session: async () => 'me',
-      load: async () => structuredClone(data),
+      load: async () => { if (offline) throw new TypeError('Failed to fetch'); return structuredClone(data) },
       send: async () => {},
       createGroup: async () => 'g',
       createInvite: async () => 'CODIGO123',
       revokeInvites: async () => {},
       inviteInfo: async (tok) => (tok === 'bueno' ? { groupName: 'Papás', valid: true, alreadyMember: false } : { groupName: 'Papás', valid: false, alreadyMember: false }),
-      joinGroup: async (_tok, name) => { joined.push(name); return 'g' },
-      leaveGroup: async () => {}, removeMember: async () => {}, setAdmin: async () => {}, deleteGroup: async () => {},
+      joinGroup: async (_tok, name) => { if (opts.joinError) throw { code: opts.joinError, message: '' }; joined.push(name); return 'g' },
+      leaveGroup: async (g) => { data.groups = data.groups.filter((x) => x.id !== g); data.members = data.members.filter((m) => m.groupId !== g) },
+      removeMember: async () => {}, setAdmin: async () => {}, deleteGroup: async () => {},
       listen: () => () => {},
     }
   }
@@ -254,5 +275,54 @@ describe('grupos reales', () => {
     expect(within(sheet).getByRole('textbox', { name: 'Invitar con un enlace' })).toHaveValue(inviteUrl('CODIGO123'))
     await user.click(within(sheet).getByRole('button', { name: 'Borrar el grupo' }))
     expect(within(sheet).getByRole('alert')).toHaveTextContent('No se puede deshacer')
+  })
+
+  it('sin conexión la primera vez lo explica y deja reintentar', async () => {
+    localStorage.setItem('toma.lang', '"es"')
+    localStorage.setItem('toma.mode', '"cloud"')
+    const cloud = fakeCloud({ offline: true })
+    const user = userEvent.setup()
+    render(<App cloud={cloud} />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sin conexión')
+    cloud.online()
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(await screen.findByRole('navigation', { name: 'Grupos' })).toBeInTheDocument()
+  })
+
+  it('quien fue quitado del grupo no puede volver a entrar con el enlace, y se le explica', async () => {
+    localStorage.setItem('toma.lang', '"es"')
+    window.history.replaceState(null, '', '/#/unirse/bueno')
+    const user = userEvent.setup()
+    render(<App cloud={fakeCloud({ joinError: '42501' })} />)
+    await user.type(await screen.findByLabelText('¿Cómo te llaman en la familia?'), 'Marta')
+    await user.click(screen.getByRole('button', { name: 'Unirme al grupo' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Te han quitado de este grupo')
+  })
+
+  it('al salir de un grupo se vuelve a «Ahora»', async () => {
+    localStorage.setItem('toma.lang', '"es"')
+    localStorage.setItem('toma.mode', '"cloud"')
+    const user = userEvent.setup()
+    render(<App cloud={fakeCloud()} />)
+    await screen.findByRole('navigation', { name: 'Grupos' })
+    await openTab(user, 'Papás')
+    await user.click(screen.getByRole('button', { name: 'Grupo' }))
+    const sheet = screen.getByRole('dialog', { name: 'Grupo «Papás»' })
+    await user.click(within(sheet).getByRole('button', { name: 'Salir del grupo' }))
+    await user.click(within(within(sheet).getByRole('alert')).getByRole('button', { name: 'Salir del grupo' }))
+    expect(await screen.findByText('Aún no estás en ningún grupo')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(within(screen.getByRole('navigation', { name: 'Grupos' })).getByRole('button', { name: 'Ahora' })).toHaveAttribute('aria-current', 'page')
+  })
+})
+
+describe('versiones nuevas', () => {
+  it('cuando hay una versión nueva, se ofrece actualizar', async () => {
+    const user = start((d) => d)
+    const apply = vi.fn()
+    expect(screen.queryByRole('button', { name: 'Actualizar' })).not.toBeInTheDocument()
+    act(() => updateReady(apply))
+    await user.click(screen.getByRole('button', { name: 'Actualizar' }))
+    expect(apply).toHaveBeenCalled()
   })
 })

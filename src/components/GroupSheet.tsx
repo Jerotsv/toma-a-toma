@@ -10,7 +10,8 @@ export function inviteUrl(token: string, base = `${location.origin}${location.pa
   return `${base}#/unirse/${encodeURIComponent(token)}`
 }
 
-type Confirm = null | { text: string; ok: string; run: () => Promise<void> }
+/** Una acción que hay que confirmar: el texto, el botón, lo que hace y qué pasa después (p. ej. cerrar). */
+type Confirm = null | { text: string; ok: string; run: () => Promise<void>; after?: () => void }
 
 export function GroupSheet({ groupId, onClose, onLeft }: { groupId: ID; onClose: () => void; onLeft: () => void }) {
   const { t, data, cloud, reload, notify } = useApp()
@@ -56,7 +57,7 @@ export function GroupSheet({ groupId, onClose, onLeft }: { groupId: ID; onClose:
                     <button type="button" disabled={busy} onClick={() => run(() => cloud.setAdmin(groupId, m.userId!, !m.admin))} className="rounded-xl bg-chip px-3 py-1.5 text-sm font-extrabold">
                       {m.admin ? t.removeAdmin : t.makeAdmin}
                     </button>
-                    <button type="button" disabled={busy} onClick={() => setConfirm({ text: t.removeConfirm(m.name), ok: t.removeMember, run: () => cloud.removeMember(groupId, m.userId!) })} className="rounded-xl px-3 py-1.5 text-sm font-extrabold text-accent-ink hover:bg-accent-soft">
+                    <button type="button" disabled={busy} onClick={() => setConfirm({ text: t.removeConfirm(m.name), ok: t.removeMember, run: () => cloud.removeMember(groupId, m.userId!), after: () => notify(t.removed(m.name)) })} className="rounded-xl px-3 py-1.5 text-sm font-extrabold text-accent-ink hover:bg-accent-soft">
                       {t.removeMember}
                     </button>
                   </span>
@@ -93,14 +94,14 @@ export function GroupSheet({ groupId, onClose, onLeft }: { groupId: ID; onClose:
           <p className="text-sm font-bold text-accent-ink">{confirm.text}</p>
           <div className="flex gap-2">
             <button type="button" onClick={() => setConfirm(null)} className={`${btn} flex-1 bg-card`}>{t.cancel}</button>
-            <button type="button" disabled={busy} onClick={() => run(confirm.run, confirm.ok === t.removeMember ? undefined : onLeft)} className={`${btn} flex-1 bg-accent text-on-accent`}>{confirm.ok}</button>
+            <button type="button" disabled={busy} onClick={() => run(confirm.run, confirm.after)} className={`${btn} flex-1 bg-accent text-on-accent`}>{confirm.ok}</button>
           </div>
         </div>
       ) : (
         <div className="flex flex-col gap-1">
-          <button type="button" onClick={() => setConfirm({ text: t.leaveConfirm, ok: t.leave, run: () => cloud.leaveGroup(groupId) })} className={`${btn} text-accent-ink hover:bg-accent-soft`}>{t.leave}</button>
+          <button type="button" onClick={() => setConfirm({ text: t.leaveConfirm, ok: t.leave, run: () => cloud.leaveGroup(groupId), after: onLeft })} className={`${btn} text-accent-ink hover:bg-accent-soft`}>{t.leave}</button>
           {admin && (
-            <button type="button" onClick={() => setConfirm({ text: t.deleteConfirm(group.name), ok: t.deleteGroup, run: () => cloud.deleteGroup(groupId) })} className={`${btn} text-accent-ink hover:bg-accent-soft`}>{t.deleteGroup}</button>
+            <button type="button" onClick={() => setConfirm({ text: t.deleteConfirm(group.name), ok: t.deleteGroup, run: () => cloud.deleteGroup(groupId), after: onLeft })} className={`${btn} text-accent-ink hover:bg-accent-soft`}>{t.deleteGroup}</button>
           )}
         </div>
       )}

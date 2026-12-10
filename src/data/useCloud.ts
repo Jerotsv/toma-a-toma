@@ -15,7 +15,8 @@ export interface Pending {
   sent?: boolean
 }
 
-export type SyncState = 'loading' | 'synced' | 'saving' | 'offline'
+/** «error»: el servidor ha fallado por algo que no es la conexión (se reintenta al volver a la app). */
+export type SyncState = 'loading' | 'synced' | 'saving' | 'offline' | 'error'
 
 const cacheCodec: Codec<Data | null> = {
   read: (raw) => { try { const v = JSON.parse(raw); return isData(v) ? v : null } catch { return null } },
@@ -85,25 +86,35 @@ export function useCloud(cloud: Cloud | null, events: CloudEvents = {}) {
       } while (again.current)
       setSync(outboxRef.current.length ? 'saving' : 'synced')
     } catch (e) {
-      setSync(isOffline(e) ? 'offline' : 'synced')
-      if (!isOffline(e)) console.error(e)
+      const offline = isOffline(e)
+      setSync(offline ? 'offline' : 'error')
+      if (!offline) console.error(e)
     } finally {
       busy.current = false
     }
   }, [cloud, setBase, setOutbox])
 
-  // Al abrir, al recuperar la conexión y cuando otro móvil cambia algo.
+  // Varios avisos seguidos (p. ej. alguien añade una persona y su medicina) se juntan en una sola carga.
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const soon = useCallback(() => { clearTimeout(timer.current); timer.current = setTimeout(() => void flush(), 300) }, [flush])
+  useEffect(() => () => clearTimeout(timer.current), [])
+
+  // Al abrir, al recuperar la conexión y al volver a la app.
   useEffect(() => {
     if (!cloud) return
     void flush()
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const soon = () => { clearTimeout(timer); timer = setTimeout(() => void flush(), 300) }
-    const stop = cloud.listen(soon)
     const onVisible = () => { if (document.visibilityState === 'visible') soon() }
     window.addEventListener('online', soon)
     document.addEventListener('visibilitychange', onVisible)
-    return () => { clearTimeout(timer); stop(); window.removeEventListener('online', soon); document.removeEventListener('visibilitychange', onVisible) }
-  }, [cloud, flush])
+    return () => { window.removeEventListener('online', soon); document.removeEventListener('visibilitychange', onVisible) }
+  }, [cloud, flush, soon])
+
+  // Cuando otro móvil cambia algo en tus grupos (se escucha el canal de cada grupo; si cambian, se vuelve a escuchar).
+  const groupIds = base?.groups.map((g) => g.id).sort().join(',') ?? ''
+  useEffect(() => {
+    if (!cloud || !groupIds) return
+    return cloud.listen(groupIds.split(','), soon)
+  }, [cloud, groupIds, soon])
 
   const dispatch = useCallback((a: Action) => {
     const current = dataRef.current
@@ -116,10 +127,7 @@ export function useCloud(cloud: Cloud | null, events: CloudEvents = {}) {
     void flush()
   }, [flush, setOutbox])
 
-  /** Olvidar los grupos en este móvil (al salir de todos o cerrar la sesión). */
-  const forget = useCallback(() => { setBase(null); setOutbox([]) }, [setBase, setOutbox])
-
-  return { data, sync, dispatch, reload: flush, forget, pending: outbox.filter((p) => !p.sent).length }
+  return { data, sync, dispatch, reload: flush, pending: outbox.filter((p) => !p.sent).length }
 }
 
 /** Avisa de quién ha entrado nuevo en tus grupos (comparando con lo que había antes). */

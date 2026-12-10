@@ -21,6 +21,7 @@ import { Settings } from './components/Settings'
 import { Sheet } from './components/Sheet'
 import { GroupSheet } from './components/GroupSheet'
 import { CreateGroup, Join, tokenFromHash } from './components/Onboarding'
+import { useUpdate } from './update'
 
 /** Tiempo para deshacer una toma. */
 export const UNDO_MS = 10_000
@@ -68,6 +69,7 @@ export default function App({ cloud = defaultCloud }: { cloud?: Cloud | null }) 
   const [toast, setToast] = useState<Toast | null>(null)
   const [invite, setInvite] = useState(() => tokenFromHash(location.hash))
   const now = useNow()
+  const update = useUpdate()
   const t = dicts[lang]
   useTheme(theme)
   useEffect(() => { document.documentElement.lang = lang }, [lang])
@@ -127,7 +129,8 @@ export default function App({ cloud = defaultCloud }: { cloud?: Cloud | null }) 
     }
     const recent = recentByOther(status, (d) => (d.byId && data.meId ? d.byId === data.meId : d.by === data.me), real)
     if (recent) {
-      const mins = Math.floor((real.getTime() - new Date(recent.at).getTime()) / 60_000)
+      // Con los relojes de dos móviles algo desajustados, «hace -1 minutos» se queda en «hace 0».
+      const mins = Math.max(0, Math.floor((real.getTime() - new Date(recent.at).getTime()) / 60_000))
       setConfirm({ title: t.recentTitle(recent.by, mins), text: t.recentText, ok: t.giveAnyway, onOk: () => { setConfirm(null); checkEarly() } })
       return
     }
@@ -161,9 +164,22 @@ export default function App({ cloud = defaultCloud }: { cloud?: Cloud | null }) 
     return <Join t={t} cloud={cloud} token={invite} myName={activeMode === 'cloud' ? data?.me ?? '' : ''} onJoined={done} onCancel={() => { history.replaceState(null, '', location.pathname); setInvite(null) }} />
   }
 
-  // Grupos reales: cargando por primera vez.
+  // Grupos reales: cargando por primera vez (o sin poder cargar: sin conexión o con un fallo del servidor).
   if (activeMode === 'cloud' && !data) {
-    return <main className="grid min-h-dvh place-items-center"><p role="status" className="flex items-center gap-2 font-bold text-mute"><Logo /> {t.loading}</p></main>
+    const failed = remote.sync === 'offline' || remote.sync === 'error'
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-5 px-6 text-center">
+        <p role={failed ? 'alert' : 'status'} className="flex items-center gap-2 font-bold text-mute">
+          <Logo /> {!failed ? t.loading : remote.sync === 'offline' ? t.offlineFirst : t.loadError}
+        </p>
+        {failed && (
+          <div className="flex w-full flex-col gap-2">
+            <button type="button" onClick={() => void reload()} className="h-13 rounded-2xl bg-primary font-extrabold text-on-primary">{t.retry}</button>
+            <button type="button" onClick={() => setMode(null)} className="h-12 rounded-2xl bg-chip font-extrabold">{t.backToStart}</button>
+          </div>
+        )}
+      </main>
+    )
   }
 
   if (!api) {
@@ -175,10 +191,12 @@ export default function App({ cloud = defaultCloud }: { cloud?: Cloud | null }) 
     )
   }
 
+  // Si el grupo de la pestaña ya no está (has salido, te han quitado o lo han borrado), se ve «Ahora».
   const group = api.data.groups.find((g) => g.id === tab)
+  const current = group ? group.id : 'now'
   const tabs: [string, string][] = [['now', t.now], ...api.data.groups.map((g): [string, string] => [g.id, g.name])]
   const noGroups = activeMode === 'cloud' && api.data.groups.length === 0
-  const syncText = activeMode === 'cloud' ? (remote.sync === 'offline' ? t.offline : remote.pending > 0 ? t.saving : null) : null
+  const syncText = activeMode === 'cloud' ? (remote.sync === 'offline' ? t.offline : remote.sync === 'error' ? t.error : remote.pending > 0 ? t.saving : null) : null
 
   return (
     <AppContext.Provider value={api}>
@@ -197,15 +215,21 @@ export default function App({ cloud = defaultCloud }: { cloud?: Cloud | null }) 
           </div>
         </header>
         {syncText && <p role="status" className="mx-5 rounded-xl bg-chip px-3 py-1.5 text-sm font-bold text-mute">{syncText}</p>}
+        {update && (
+          <p role="status" className="mx-5 mt-1.5 flex items-center justify-between gap-3 rounded-xl bg-chip py-1.5 pr-1.5 pl-3 text-sm font-bold">
+            {t.updateReady}
+            <button type="button" onClick={update} className="rounded-lg bg-primary px-3 py-1.5 font-extrabold text-on-primary">{t.update}</button>
+          </p>
+        )}
 
         <nav aria-label={t.nav} className="flex gap-1.5 overflow-x-auto px-5 pt-2.5 pb-3.5">
           {tabs.map(([id, label]) => (
             <button
               key={id}
               type="button"
-              aria-current={tab === id ? 'page' : undefined}
+              aria-current={current === id ? 'page' : undefined}
               onClick={() => setTab(id)}
-              className={`shrink-0 rounded-xl px-3.5 py-2 text-sm font-extrabold ${tab === id ? 'bg-primary text-on-primary' : 'bg-chip'}`}
+              className={`shrink-0 rounded-xl px-3.5 py-2 text-sm font-extrabold ${current === id ? 'bg-primary text-on-primary' : 'bg-chip'}`}
             >
               {label}
             </button>

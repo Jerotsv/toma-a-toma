@@ -1,7 +1,7 @@
 // La vista de un grupo: un pastillero con una fila por medicina y tres compartimentos (mañana, tarde y noche).
 // Cada compartimento enseña lo que ya se dio, el botón «Dar ahora» si toca, o la hora de la próxima.
 import { useApp } from '../app-context'
-import { SLOTS, alternateTurn, dosesToday, isToday, slotOf, statusOf, timeLeft, type Slot, type Status } from '../domain/schedule'
+import { DAY, SLOTS, alternateTurn, dosesToday, isToday, slotOf, statusOf, timeLeft, type Slot, type Status } from '../domain/schedule'
 import type { Medicine, Patient } from '../domain/types'
 import { Check, Paw } from './Icons'
 
@@ -146,7 +146,7 @@ function Finished({ groupId }: { groupId: string }) {
     .filter((m) => patients.some((p) => p.id === m.patientId))
     .filter((m) => !isActive(statusOf(m, data.doses, now)))
   if (!done.length) return null
-  const endOf = (m: Medicine) => new Date(m.stoppedAt ?? new Date(m.startsAt).getTime() + (m.days ?? 0) * 86_400_000)
+  const endOf = (m: Medicine) => new Date(m.stoppedAt ?? new Date(m.startsAt).getTime() + (m.days ?? 0) * DAY)
 
   return (
     <section aria-labelledby="finished" className="mt-2">
@@ -161,7 +161,7 @@ function Finished({ groupId }: { groupId: string }) {
                 <span className="block text-xs text-mute">{t.finishedOn(endOf(m).toLocaleDateString(t.locale, { day: 'numeric', month: 'long' }))}</span>
               </span>
               {m.days != null && (
-                <button type="button" onClick={() => dispatch({ type: 'extend', medicineId: m.id, days: 3 })} className="shrink-0 rounded-xl bg-chip px-3 py-2 text-sm font-extrabold hover:brightness-95">
+                <button type="button" onClick={() => dispatch({ type: 'extend', medicineId: m.id, days: 3, at: now.toISOString() })} className="shrink-0 rounded-xl bg-chip px-3 py-2 text-sm font-extrabold hover:brightness-95">
                   {t.extend}
                 </button>
               )}

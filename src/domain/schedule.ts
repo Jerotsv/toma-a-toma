@@ -54,7 +54,8 @@ export function statusOf(med: Medicine, doses: Dose[], now: Date): Status {
   const start = t(med.startsAt)
   const every = med.everyHours * HOUR
 
-  if (med.stoppedAt && t(med.stoppedAt) <= nowMs) return { state: 'stopped', nextAt: null, last }
+  // Parada es parada, aunque la hora de quien la paró vaya unos segundos por delante de la de este móvil.
+  if (med.stoppedAt) return { state: 'stopped', nextAt: null, last }
 
   const end = med.days == null ? null : start + med.days * DAY
   const day = med.days == null ? undefined : { n: Math.min(Math.max(Math.floor((nowMs - start) / DAY) + 1, 1), med.days), total: med.days }

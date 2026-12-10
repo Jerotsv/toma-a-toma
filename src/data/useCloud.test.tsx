@@ -11,9 +11,15 @@ function fakeCloud(initial: Data) {
   let online = true
   const sent: Request[] = []
   let listener = () => {}
+  let listening: string[] = []
+  let broken = false
   const cloud: Cloud = {
     session: async () => 'me',
-    load: async () => { if (!online) throw new TypeError('Failed to fetch'); return structuredClone(server) },
+    load: async () => {
+      if (!online) throw new TypeError('Failed to fetch')
+      if (broken) throw { message: 'JWT expired', code: 'PGRST301' }
+      return structuredClone(server)
+    },
     async send(r) {
       if (!online) throw new TypeError('Failed to fetch')
       if (r.kind === 'insert' && r.table === 'doses' && r.values.medicine_id === 'prohibida') throw { message: 'row-level security', code: '42501' }
@@ -26,11 +32,13 @@ function fakeCloud(initial: Data) {
     },
     createGroup: vi.fn(), createInvite: vi.fn(), revokeInvites: vi.fn(), inviteInfo: vi.fn(), joinGroup: vi.fn(),
     leaveGroup: vi.fn(), removeMember: vi.fn(), setAdmin: vi.fn(), deleteGroup: vi.fn(),
-    listen: (fn) => { listener = fn; return () => {} },
+    listen: (ids, fn) => { listening = ids; listener = fn; return () => { listening = [] } },
   }
   return {
     cloud, sent,
     setOnline: (v: boolean) => { online = v },
+    setBroken: (v: boolean) => { broken = v },
+    listening: () => listening,
     /** Otro móvil cambia algo en el servidor. */
     otherPhone: (fn: (d: Data) => void) => { fn(server); listener() },
   }
@@ -112,5 +120,26 @@ describe('sincronización', () => {
     }))
     await waitFor(() => expect(result.current.data?.doses.map((d) => d.by)).toEqual(['Marta']))
     expect(onJoined).toHaveBeenCalledWith('Marta', 'Papás')
+  })
+
+  it('escucha el canal de cada uno de tus grupos (y de los nuevos)', async () => {
+    const f = fakeCloud(base())
+    const { result } = renderHook(() => useCloud(f.cloud))
+    await waitFor(() => expect(f.listening()).toEqual(['g']))
+    act(() => f.otherPhone((d) => { d.groups.push({ id: 'h', name: 'Casa' }) }))
+    await waitFor(() => expect(f.listening()).toEqual(['g', 'h']))
+    expect(result.current.data?.groups).toHaveLength(2)
+  })
+
+  it('si el servidor falla por otra cosa, lo dice (no se queda «cargando»)', async () => {
+    const f = fakeCloud(base())
+    f.setBroken(true)
+    const { result } = renderHook(() => useCloud(f.cloud))
+    await waitFor(() => expect(result.current.sync).toBe('error'))
+    expect(result.current.data).toBeNull()
+    f.setBroken(false)
+    await act(() => result.current.reload())
+    expect(result.current.sync).toBe('synced')
+    expect(result.current.data?.groups).toHaveLength(1)
   })
 })
