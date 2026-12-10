@@ -47,12 +47,12 @@ describe('acciones', () => {
     expect(reduce(d, { type: 'give', dose: { id: 'x', medicineId: 'nada', at: now.toISOString(), by: 'Papá' } })).toBe(d)
   })
 
-  it('solo un administrador puede cambiar la hora de la próxima', () => {
+  it('cualquier miembro puede cambiar la hora de la próxima, y queda a su nombre', () => {
     const d = data()
     const moved = reduce(d, { type: 'moveNext', medicineId: 'sintrom', at: '2026-07-14T18:00:00.000Z', setAt: now.toISOString() })
     expect(moved.medicines.find((m) => m.id === 'sintrom')?.nextOverride?.by).toBe('Papá')
-    const notAdmin = reduce({ ...d, me: 'Marta' }, { type: 'moveNext', medicineId: 'sintrom', at: '2026-07-14T18:00:00.000Z', setAt: now.toISOString() })
-    expect(notAdmin.medicines.find((m) => m.id === 'sintrom')?.nextOverride).toBeUndefined()
+    const byMember = reduce({ ...d, me: 'Marta' }, { type: 'moveNext', medicineId: 'sintrom', at: '2026-07-14T18:00:00.000Z', setAt: now.toISOString() })
+    expect(byMember.medicines.find((m) => m.id === 'sintrom')?.nextOverride?.by).toBe('Marta')
   })
 
   it('cambiar tu nombre lo cambia en tus grupos y en tus tomas', () => {

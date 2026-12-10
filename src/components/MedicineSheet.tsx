@@ -1,8 +1,7 @@
-// Ficha de una medicina: última y próxima toma, dar ahora, apuntar una anterior, cambiar la hora (admins) y parar.
+// Ficha de una medicina: última y próxima toma, dar ahora, apuntar una anterior, cambiar la hora (cualquier miembro) y parar.
 import { useState } from 'react'
 import { useApp } from '../app-context'
 import { dosesOf, statusOf } from '../domain/schedule'
-import { groupOfMedicine, isAdmin } from '../data/store'
 import type { Dose, ID } from '../domain/types'
 import { Sheet } from './Sheet'
 import { PatientName, useMedSummary } from './Pillbox'
@@ -44,7 +43,6 @@ export function MedicineSheet({ medicineId, onClose }: { medicineId: ID; onClose
   if (!med || !patient) return null
 
   const status = statusOf(med, data.doses, now)
-  const admin = isAdmin(data, groupOfMedicine(data, med.id))
   const recent = dosesOf(med.id, data.doses).slice(0, 6)
   const active = status.state !== 'finished' && status.state !== 'stopped'
   const sameDay = (d: Date) => d.toDateString() === now.toDateString()
@@ -80,13 +78,9 @@ export function MedicineSheet({ medicineId, onClose }: { medicineId: ID; onClose
           <button type="button" onClick={() => startMode('past', new Date(now.getTime() - 30 * 60_000))} className="h-12 rounded-2xl bg-chip font-extrabold">
             {t.logPast}
           </button>
-          {admin ? (
-            <button type="button" onClick={() => startMode('move', status.nextAt && status.nextAt > now ? status.nextAt : new Date(now.getTime() + 3_600_000))} className="h-12 rounded-2xl bg-chip font-extrabold">
-              {t.moveNext}
-            </button>
-          ) : (
-            <p className="text-xs text-mute">{t.adminOnly}</p>
-          )}
+          <button type="button" onClick={() => startMode('move', status.nextAt && status.nextAt > now ? status.nextAt : new Date(now.getTime() + 3_600_000))} className="h-12 rounded-2xl bg-chip font-extrabold">
+            {t.moveNext}
+          </button>
           <button type="button" onClick={() => setMode('stop')} className="h-11 rounded-2xl font-bold text-accent-ink hover:bg-accent-soft">
             {t.stop}
           </button>

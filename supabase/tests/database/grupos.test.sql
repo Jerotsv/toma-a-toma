@@ -70,8 +70,8 @@ select is((select count(*) from public.medicines), 1::bigint, 'ya ve las medicin
 select is((select name from public.profiles where id = '00000000-0000-0000-0000-00000000000a'), 'Ana', 've el nombre de los demás miembros');
 select is((select count(*) from public.profiles where id = '00000000-0000-0000-0000-00000000000c'), 0::bigint, 'pero no el de quien no comparte grupo');
 with d as (delete from public.doses returning 1) select is((select count(*) from d), 0::bigint, 'no puede deshacer una toma que dio otra persona');
-select throws_ok($$ update public.medicines set next_at = now() + interval '1 hour', next_set_at = now() $$,
-  '42501', null, 'sin ser admin no puede cambiar la hora de la próxima');
+select lives_ok($$ update public.medicines set next_at = now() + interval '1 hour', next_set_at = now() $$,
+  'cualquier miembro puede cambiar la hora de la próxima');
 select lives_ok($$ update public.medicines set stopped_at = now() $$, 'cualquier miembro puede parar una medicina');
 select is(public.can_listen('grupo:' || (select g from ids)), true, 'puede escuchar el canal en tiempo real de su grupo');
 select is(public.can_listen('otro:' || (select g from ids)), false, 'pero ningún otro canal');
@@ -92,7 +92,7 @@ select throws_ok($$ select public.delete_group((select g from ids)) $$, '42501',
 
 -- ── Ana anula los enlaces: ya no sirven ──
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
-select lives_ok($$ update public.medicines set next_at = now() + interval '1 hour', next_set_at = now() $$, 'un admin sí puede cambiar la hora');
+select lives_ok($$ update public.medicines set next_at = now() + interval '2 hours', next_set_at = now() $$, 'un admin también puede cambiar la hora');
 select is((select next_set_by from public.medicines), '00000000-0000-0000-0000-00000000000a'::uuid, 'y queda apuntado quién la cambió');
 select throws_ok($$ update public.invites set expires_at = now() + interval '1 year' $$, '42501', null, 'ni un admin puede alargar o reactivar un enlace a mano');
 select lives_ok($$ select public.revoke_invites((select g from ids)) $$, 'anular los enlaces');

@@ -18,13 +18,13 @@ Para cuidar entre varios a niños, mayores y también mascotas.
 - **Tratamientos con fin** («día 4 de 7»), que pasan solos a «Terminados» y se pueden ampliar, o **sin fin** (de por vida).
 - **Avisos que no bloquean:** si es antes de tiempo o si otra persona la acaba de dar. La toma queda marcada como «antes de tiempo».
 - **Deshacer** durante 10 segundos y **apuntar tomas anteriores**.
-- **Los administradores** pueden cambiar la hora de la próxima toma, con confirmación; el cambio queda a la vista.
+- **Cualquiera del grupo** puede cambiar la hora de la próxima toma, con confirmación; el cambio queda a la vista con su nombre.
 - **Historial** de 12 meses, **modo noche** para dar medicinas a oscuras, **español e inglés** y se instala como app (PWA).
 
 ## Privacidad y seguridad
 
 - Los grupos se guardan en Supabase, en la Unión Europea (Frankfurt). Solo apodos: ni edad, ni peso, ni datos de contacto.
-- Las reglas de quién puede ver y cambiar qué están en la propia base de datos (`supabase/migrations`), no en la app: quien no es del grupo no ve nada, una toma solo la puede apuntar quien la da (y con su nombre), nadie puede borrar el historial de otros, y solo los administradores invitan o cambian la hora de la próxima toma. Las prueban 70 tests (`supabase/tests`) en cada cambio.
+- Las reglas de quién puede ver y cambiar qué están en la propia base de datos (`supabase/migrations`), no en la app: quien no es del grupo no ve nada, una toma solo la puede apuntar quien la da (y con su nombre), nadie puede borrar el historial de otros, y solo los administradores invitan, quitan miembros o borran el grupo. Las prueban 70 tests (`supabase/tests`) en cada cambio.
 - El tiempo real va por un canal privado de cada grupo: solo lo escuchan sus miembros y no lleva datos (avisa de que hay cambios y la app los pide con sus permisos).
 - El historial se borra solo a los 12 meses.
 

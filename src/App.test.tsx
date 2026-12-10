@@ -93,8 +93,8 @@ describe('dar una toma', () => {
   })
 })
 
-describe('administradores', () => {
-  it('solo un administrador puede cambiar la hora de la próxima, y tiene que confirmarlo', async () => {
+describe('cambiar la hora de la próxima', () => {
+  it('un administrador puede cambiarla, y tiene que confirmarlo', async () => {
     const user = start((d) => d)
     await openTab(user, 'Papás')
     await user.click(screen.getByRole('button', { name: 'Sintrom de Abuelo Antonio' }))
@@ -105,12 +105,14 @@ describe('administradores', () => {
     expect(sintrom.nextOverride.by).toBe('Papá')
   })
 
-  it('quien no es administrador no ve la opción', async () => {
+  it('cualquier miembro del grupo también puede, y queda a su nombre', async () => {
     const user = start((d) => { d.me = 'Marta'; d.members = d.members.filter((m) => m.name !== 'Papá') })
     await openTab(user, 'Papás')
     await user.click(screen.getByRole('button', { name: 'Sintrom de Abuelo Antonio' }))
-    expect(screen.queryByRole('button', { name: 'Cambiar la hora de la próxima' })).not.toBeInTheDocument()
-    expect(screen.getByText(/Solo los administradores/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Cambiar la hora de la próxima' }))
+    await user.click(screen.getByRole('button', { name: 'Cambiar hora' }))
+    const sintrom = JSON.parse(localStorage.getItem('toma.data')!).medicines.find((m: { id: string }) => m.id === 'sintrom')
+    expect(sintrom.nextOverride.by).toBe('Marta')
   })
 })
 

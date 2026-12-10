@@ -72,8 +72,7 @@ export function reduce(data: Data, action: Action): Data {
         ),
       }
     case 'moveNext':
-      // Solo los administradores del grupo pueden cambiar la hora de la próxima toma.
-      if (!isAdmin(data, groupOfMedicine(data, action.medicineId))) return data
+      // Cualquier miembro del grupo puede cambiar la hora de la próxima toma; queda a su nombre.
       return {
         ...data,
         medicines: data.medicines.map((m) =>
