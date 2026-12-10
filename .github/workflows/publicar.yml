@@ -1,0 +1,49 @@
+# Comprueba el código y publica la web en GitHub Pages en cada cambio en main (y a mano).
+name: Publicar
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Por defecto, solo leer. Cada trabajo pide lo que necesita.
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Tipos y revisión del código
+        run: npm run typecheck && npm run lint
+      - name: Tests (si fallan, no se publica)
+        run: npm test
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

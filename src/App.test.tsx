@@ -1,0 +1,175 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from 'vitest'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import App from './App'
+import { sampleData } from './data/sample'
+import { timeToDate } from './components/MedicineSheet'
+
+function start(seed?: (d: ReturnType<typeof sampleData>) => void) {
+  localStorage.setItem('toma.lang', '"es"')
+  if (seed) {
+    const d = sampleData(new Date())
+    seed(d)
+    localStorage.setItem('toma.data', JSON.stringify(d))
+  }
+  const user = userEvent.setup()
+  render(<App />)
+  return user
+}
+
+const openTab = (user: ReturnType<typeof userEvent.setup>, name: string) =>
+  user.click(within(screen.getByRole('navigation', { name: 'Grupos' })).getByRole('button', { name }))
+
+describe('primera vez', () => {
+  it('explica la app, avisa de que no recomienda dosis y abre la familia de ejemplo', async () => {
+    const user = start()
+    expect(screen.getByText(/no recomienda dosis/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Probar con una familia de ejemplo' }))
+    expect(screen.getByRole('heading', { name: 'Si hace falta, ya se puede' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Dar ahora Dalsy a Lucía' })).toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem('toma.data')!).me).toBe('Papá')
+  })
+})
+
+describe('dar una toma', () => {
+  it('se apunta, se puede deshacer y la siguiente pasa a la alterna', async () => {
+    const user = start((d) => d)
+    await user.click(screen.getByRole('button', { name: 'Dar ahora Dalsy a Lucía' }))
+    expect(screen.getByText('Dalsy dada a Lucía')).toBeInTheDocument()
+    const saved = () => JSON.parse(localStorage.getItem('toma.data')!).doses as { medicineId: string; by: string }[]
+    const before = saved().length
+    expect(saved().at(-1)).toMatchObject({ medicineId: 'dalsy', by: 'Papá' })
+
+    await openTab(user, 'Casa')
+    const lucia = screen.getByRole('region', { name: 'Lucía' })
+    expect(within(lucia).getByRole('button', { name: 'Apiretal de Lucía' })).toHaveTextContent('le toca')
+
+    await user.click(screen.getByRole('button', { name: 'Deshacer' }))
+    expect(screen.getByText('Toma deshecha')).toBeInTheDocument()
+    expect(saved()).toHaveLength(before - 1)
+  })
+
+  it('avisa si es antes de tiempo y lo marca en el historial', async () => {
+    const user = start((d) => d)
+    await openTab(user, 'Casa')
+    await user.click(screen.getByRole('button', { name: 'Amoxicilina de Lucía' }))
+    await user.click(within(screen.getByRole('dialog', { name: 'Amoxicilina' })).getByRole('button', { name: 'Dar ahora' }))
+    const alert = screen.getByRole('alertdialog', { name: 'Es antes de tiempo' })
+    await user.click(within(alert).getByRole('button', { name: 'Darla igualmente' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Historial' }))
+    const history = screen.getByRole('dialog', { name: 'Historial de Casa' })
+    expect(within(history).getAllByText('antes de tiempo')).toHaveLength(1)
+  })
+
+  it('avisa si otra persona la acaba de dar', async () => {
+    const user = start((d) => {
+      d.doses.push({ id: 'reciente', medicineId: 'dalsy', at: new Date(Date.now() - 2 * 60_000).toISOString(), by: 'Mamá' })
+    })
+    await openTab(user, 'Casa')
+    await user.click(screen.getByRole('button', { name: 'Dalsy de Lucía' }))
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Dar ahora' }))
+    expect(screen.getByRole('alertdialog', { name: 'Mamá la dio hace 2 min' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(JSON.parse(localStorage.getItem('toma.data')!).doses.filter((x: { by: string; medicineId: string }) => x.by === 'Papá' && x.medicineId === 'dalsy')).toHaveLength(0)
+  })
+
+  it('se puede apuntar una toma que se dio antes', async () => {
+    const user = start((d) => d)
+    await openTab(user, 'Papás')
+    await user.click(screen.getByRole('button', { name: 'Sintrom de Abuelo Antonio' }))
+    await user.click(screen.getByRole('button', { name: 'Apuntar una toma anterior' }))
+    await user.click(screen.getByRole('button', { name: 'Apuntar toma' }))
+    const last = JSON.parse(localStorage.getItem('toma.data')!).doses.at(-1)
+    expect(last).toMatchObject({ medicineId: 'sintrom', by: 'Papá' })
+    expect(last.loggedAt).toBeDefined()
+  })
+})
+
+describe('administradores', () => {
+  it('solo un administrador puede cambiar la hora de la próxima, y tiene que confirmarlo', async () => {
+    const user = start((d) => d)
+    await openTab(user, 'Papás')
+    await user.click(screen.getByRole('button', { name: 'Sintrom de Abuelo Antonio' }))
+    await user.click(screen.getByRole('button', { name: 'Cambiar la hora de la próxima' }))
+    expect(screen.getByText(/¿Seguro que quieres cambiar la hora/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Cambiar hora' }))
+    const sintrom = JSON.parse(localStorage.getItem('toma.data')!).medicines.find((m: { id: string }) => m.id === 'sintrom')
+    expect(sintrom.nextOverride.by).toBe('Papá')
+  })
+
+  it('quien no es administrador no ve la opción', async () => {
+    const user = start((d) => { d.me = 'Marta'; d.members = d.members.filter((m) => m.name !== 'Papá') })
+    await openTab(user, 'Papás')
+    await user.click(screen.getByRole('button', { name: 'Sintrom de Abuelo Antonio' }))
+    expect(screen.queryByRole('button', { name: 'Cambiar la hora de la próxima' })).not.toBeInTheDocument()
+    expect(screen.getByText(/Solo los administradores/)).toBeInTheDocument()
+  })
+})
+
+describe('añadir medicina', () => {
+  it('pide los datos que faltan', async () => {
+    const user = start((d) => d)
+    await openTab(user, 'Casa')
+    await user.click(screen.getByRole('button', { name: '+ Añadir medicina' }))
+    const form = screen.getByRole('dialog', { name: 'Añadir medicina' })
+    await user.click(within(form).getByRole('button', { name: 'Añadir medicina' }))
+    expect(within(form).getAllByText('Falta rellenar este dato.')).toHaveLength(2)
+  })
+
+  it('añade una mascota con su medicina y aparece en el pastillero', async () => {
+    const user = start((d) => d)
+    await openTab(user, 'Casa')
+    await user.click(screen.getByRole('button', { name: '+ Añadir medicina' }))
+    const form = screen.getByRole('dialog', { name: 'Añadir medicina' })
+    await user.selectOptions(within(form).getByLabelText('¿Para quién?'), 'Alguien nuevo')
+    await user.type(within(form).getByLabelText('Nombre o apodo'), 'Misi')
+    await user.click(within(form).getByLabelText('Mascota'))
+    await user.type(within(form).getByLabelText('Medicina'), 'Meloxicam')
+    await user.type(within(form).getByLabelText('Cantidad'), '0,5 ml')
+    await user.click(within(form).getByRole('button', { name: 'Añadir medicina' }))
+
+    const card = screen.getByRole('region', { name: 'Misi' })
+    expect(within(card).getByRole('img', { name: 'Mascota' })).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: 'Dar ahora Meloxicam a Misi' })).toBeInTheDocument()
+  })
+})
+
+describe('ajustes', () => {
+  it('cambia el idioma, el modo noche y tu nombre', async () => {
+    const user = start((d) => d)
+    await user.click(screen.getByRole('button', { name: 'Ajustes' }))
+    await user.click(screen.getByLabelText('Noche'))
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    const name = screen.getByLabelText('Tu nombre en los grupos')
+    await user.clear(name)
+    await user.type(name, 'Jero{Enter}')
+    expect(JSON.parse(localStorage.getItem('toma.data')!).me).toBe('Jero')
+    await user.click(screen.getByLabelText('English'))
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeInTheDocument()
+    expect(document.documentElement.lang).toBe('en')
+  })
+
+  it('borrar la familia de ejemplo vuelve a la bienvenida', async () => {
+    const user = start((d) => d)
+    await user.click(screen.getByRole('button', { name: 'Ajustes' }))
+    await user.click(screen.getByRole('button', { name: 'Borrar la familia de ejemplo' }))
+    await user.click(screen.getAllByRole('button', { name: 'Borrar la familia de ejemplo' }).at(-1)!)
+    expect(screen.getByRole('button', { name: 'Probar con una familia de ejemplo' })).toBeInTheDocument()
+  })
+})
+
+describe('horas escritas a mano', () => {
+  const now = new Date('2026-07-14T14:40:00')
+  it('una toma anterior a una hora que aún no ha llegado es de ayer', () => {
+    expect(timeToDate('13:00', now, true)?.getDate()).toBe(14)
+    expect(timeToDate('23:00', now, true)?.getDate()).toBe(13)
+  })
+  it('la próxima a una hora que ya pasó es de mañana', () => {
+    expect(timeToDate('20:00', now, false)?.getDate()).toBe(14)
+    expect(timeToDate('08:00', now, false)?.getDate()).toBe(15)
+    expect(timeToDate('nada', now, false)).toBeNull()
+  })
+})

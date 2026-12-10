@@ -1,0 +1,74 @@
+@import "tailwindcss";
+@import "@fontsource-variable/nunito";
+
+/* Verde agua (propuesta C3): fondo pastel, tinta verde oscuro, marca verde y acento rosa. */
+@theme {
+  --color-bg: #e1f1ee;
+  --color-card: #fafefd;
+  --color-line: #cde4df;
+  --color-cell: #ecf6f4;
+  --color-chip: #cfe7e2;
+  --color-ink: #1b2f2d;
+  --color-mute: #4b625f;
+  --color-brand: #227a72;
+  --color-primary: #1b2f2d;
+  --color-on-primary: #ffffff;
+  --color-accent: #c24a6b;
+  --color-accent-soft: #fdeef2;
+  --color-accent-ink: #8c2445;
+  --color-on-accent: #ffffff;
+  --color-scrim: rgb(27 47 45 / 0.45);
+  --font-sans: "Nunito Variable", system-ui, sans-serif;
+  --spacing-13: 3.25rem;
+}
+
+/* Noche: la misma paleta con la luz apagada, para dar medicinas a oscuras. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-bg: #10201e;
+  --color-card: #172b28;
+  --color-line: #284440;
+  --color-cell: #1e3532;
+  --color-chip: #24403c;
+  --color-ink: #dcefeb;
+  --color-mute: #9db8b3;
+  --color-brand: #5cc2b4;
+  --color-primary: #2c5c56;
+  --color-on-primary: #e6f4f1;
+  --color-accent: #e07c96;
+  --color-accent-soft: #3a2029;
+  --color-accent-ink: #f6c2d0;
+  --color-on-accent: #10201e;
+  --color-scrim: rgb(0 0 0 / 0.6);
+}
+
+/* Color de cada persona o mascota: tapa del compartimento lleno, borde de la próxima y su fondo. */
+.tint-rose   { --lid: #f6c3cf; --lid-ink: #6e1a33; --ring: #d9607f; --ring-bg: #fdeef2; --ring-ink: #8c2445; }
+.tint-butter { --lid: #ffe7a0; --lid-ink: #5c4300; --ring: #e0b93a; --ring-bg: #fff7da; --ring-ink: #6a4d00; }
+.tint-aqua   { --lid: #9fded5; --lid-ink: #0f4a43; --ring: #3fa797; --ring-bg: #e8f8f5; --ring-ink: #1b6b61; }
+.tint-peach  { --lid: #ffd2b8; --lid-ink: #6b2e0c; --ring: #e58a5e; --ring-bg: #fff1e8; --ring-ink: #8a3d14; }
+.tint-lilac  { --lid: #ddd0f4; --lid-ink: #3f2a6b; --ring: #8f73c9; --ring-bg: #f4effc; --ring-ink: #4e3787; }
+.tint-mint   { --lid: #c4ecc9; --lid-ink: #1d4d26; --ring: #5bb06a; --ring-bg: #eef9ef; --ring-ink: #256b33; }
+
+:root[data-theme="dark"] {
+  .tint-rose   { --lid: #5a2a37; --lid-ink: #f7c9d4; --ring: #e07c96; --ring-bg: #2c1c22; --ring-ink: #f6c2d0; }
+  .tint-butter { --lid: #574713; --lid-ink: #ffe9a6; --ring: #d9b443; --ring-bg: #2a2614; --ring-ink: #ffe39a; }
+  .tint-aqua   { --lid: #1f5a52; --lid-ink: #bff0e8; --ring: #5cc2b4; --ring-bg: #16302d; --ring-ink: #a8e8de; }
+  .tint-peach  { --lid: #5c3420; --lid-ink: #ffd8c2; --ring: #e58a5e; --ring-bg: #2c1f18; --ring-ink: #ffcdb1; }
+  .tint-lilac  { --lid: #41345f; --lid-ink: #e3d8f8; --ring: #a68ee0; --ring-bg: #231f30; --ring-ink: #d9ccf5; }
+  .tint-mint   { --lid: #2a5531; --lid-ink: #cdeed2; --ring: #6cc27b; --ring-bg: #182b1b; --ring-ink: #bfe8c6; }
+}
+
+@utility tint-lid { background: var(--lid); color: var(--lid-ink); }
+@utility tint-ring { border-color: var(--ring); background: var(--ring-bg); color: var(--ring-ink); }
+@utility tint-dot { background: var(--ring); }
+@utility tint-bar { background: var(--lid); }
+@utility tint-bar-now { background: var(--ring); }
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply bg-bg text-ink font-sans antialiased; }
+  button:not(:disabled), label:has(> input[type="radio"]) { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--color-brand); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+}

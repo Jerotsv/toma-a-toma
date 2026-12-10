@@ -1,0 +1,21 @@
+# Avisa con una petición de cambio cuando hay versiones nuevas de las dependencias y de las acciones.
+# Los tests de GitHub Actions dicen si la actualización rompe algo antes de aceptarla.
+# Los saltos de versión grande de npm (p. ej. React 18 → 19) no se proponen solos: cambian cómo se usa
+# la librería y se hacen a mano, con calma y con sus tests.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: monthly }
+    ignore:
+      - dependency-name: '*'
+        update-types: [version-update:semver-major]
+    groups:
+      menores:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups:
+      acciones:
+        patterns: ['*']
