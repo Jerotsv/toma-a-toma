@@ -23,6 +23,8 @@ export function GroupSheet({ groupId, onClose, onLeft }: { groupId: ID; onClose:
   if (!group || !cloud) return null
   const admin = isAdmin(data, groupId)
   const members = data.members.filter((m) => m.groupId === groupId)
+  // Con un solo admin, si pierde el móvil nadie puede volver a invitarle: se sugiere nombrar a otro.
+  const onlyAdmin = admin && members.length > 1 && members.filter((m) => m.admin).length === 1
 
   async function run(fn: () => Promise<unknown>, after?: () => void) {
     setBusy(true)
@@ -67,6 +69,13 @@ export function GroupSheet({ groupId, onClose, onLeft }: { groupId: ID; onClose:
             )
           })}
         </ul>
+        {onlyAdmin && <p className="mt-2 rounded-2xl bg-chip p-3 text-sm font-semibold">{t.secondAdmin}</p>}
+        <details className="mt-2 text-sm">
+          <summary className="cursor-pointer py-1.5 font-extrabold text-mute">{t.lostPhone}</summary>
+          <ol className="ml-5 list-decimal space-y-1 text-mute">
+            {t.lostPhoneSteps.map((s) => <li key={s}>{s}</li>)}
+          </ol>
+        </details>
       </section>
 
       <GroupNotifySection groupId={groupId} />

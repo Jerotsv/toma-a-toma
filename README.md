@@ -12,6 +12,7 @@ Para cuidar entre varios a niños, mayores y también mascotas.
 - **Grupos privados por invitación**, como en WhatsApp: «Casa», «Papás»… Se entra sin registro con un enlace que vale 48 horas y que un administrador puede anular. Lo que da cada uno llega al momento a los demás móviles, y funciona sin conexión (se envía al volver).
 - **Actualizaciones sin sorpresas:** cuando hay una versión nueva, la app ofrece «Actualizar»; si no se pulsa, se usa la próxima vez que se abra.
 - **Administradores:** invitan, quitan miembros, nombran a otros administradores y pueden borrar el grupo. Si se va el último, pasa a serlo quien lleva más tiempo; un grupo vacío se borra. A quien quitan no puede volver con un enlace antiguo.
+- **Si alguien pierde el móvil:** un administrador le quita del grupo (quien encuentre el móvil deja de verlo) y le manda un enlace nuevo; el grupo sigue igual, con su historial. Por eso, si un grupo con más gente tiene un solo administrador, la app sugiere nombrar a otro.
 - **Pastillero por grupo:** una fila por medicina y tres compartimentos (mañana, tarde y noche) con lo que ya se dio, el botón «Dar ahora» o la hora de la próxima.
 - **Vista «Ahora»:** lo que toca en todos tus grupos, lo más urgente arriba.
 - **Dos tipos de medicina:** con horario fijo («cada 8 h») o si hace falta (mínimo de horas entre tomas y máximo al día). Se pueden alternar dos (p. ej. paracetamol e ibuprofeno).
@@ -33,8 +34,7 @@ Para cuidar entre varios a niños, mayores y también mascotas.
 
 ## Próximos pasos
 
-1. Recuperar tus grupos con tu correo (opcional), por si cambias de móvil o borras el navegador.
-2. Botiquín con caducidades e historial en PDF para el médico.
+1. Botiquín con caducidades e historial en PDF para el médico.
 
 ## Desarrollo
 
