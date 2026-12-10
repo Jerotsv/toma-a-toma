@@ -19,6 +19,8 @@ describe('publicación de la función de avisos', () => {
 
   it('la función no pide sesión de usuario: la protege la clave del Vault que solo conoce el reloj', () => {
     expect(job).toContain('--no-verify-jwt')
+    expect(job).toMatch(/secrets set --yes/) // en GitHub no hay nadie para confirmar
+    expect(job).toMatch(/deploy avisos --yes/)
     expect(config).toMatch(/"avisos": \{ "verify_jwt": false \}/)
     expect(programar).toMatch(/vault\.create_secret\(/)
     expect(programar).toMatch(/'x-avisos', \(select decrypted_secret from vault\.decrypted_secrets where name = 'avisos_clave'\)/)

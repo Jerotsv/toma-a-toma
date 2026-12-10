@@ -91,8 +91,8 @@ jobs:
         if: steps.claves.outputs.listo == 'si'
         run: |
           REF=$(echo "$SUPABASE_URL" | sed -E 's#https://([^.]+)\..*#\1#')
-          npx supabase secrets set --project-ref "$REF" VAPID_PUBLIC_KEY="$VAPID_PUBLIC_KEY" VAPID_PRIVATE_KEY="$VAPID_PRIVATE_KEY"
-          npx supabase functions deploy avisos --project-ref "$REF" --no-verify-jwt
+          npx supabase secrets set --yes --project-ref "$REF" VAPID_PUBLIC_KEY="$VAPID_PUBLIC_KEY" VAPID_PRIVATE_KEY="$VAPID_PRIVATE_KEY"
+          npx supabase functions deploy avisos --yes --project-ref "$REF" --no-verify-jwt
 
   deploy:
     needs: [build, base-de-datos]
