@@ -3,7 +3,7 @@
 -- `npm run test:db` (necesita Docker); en GitHub Actions, en cada cambio.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(70);
+select plan(71);
 
 insert into auth.users (id, email, is_anonymous) values
   ('00000000-0000-0000-0000-00000000000a', null, true),
@@ -148,6 +148,7 @@ select is(has_table_privilege('anon', 'public.groups', 'select'), false, 'sin se
 select is(has_table_privilege('anon', 'public.doses', 'select'), false, 'ni las tomas');
 select is(has_function_privilege('anon', 'public.invite_info(text)', 'execute'), false, 'ni se pueden comprobar enlaces');
 select is(has_function_privilege('anon', 'public.create_group(text, text)', 'execute'), false, 'ni crear grupos');
+select is(has_function_privilege('anon', 'public.ping()', 'execute') and public.ping() = 'ok', true, 'el despertador diario responde sin sesión (no lee datos)');
 
 select * from finish();
 rollback;

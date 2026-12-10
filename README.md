@@ -24,7 +24,8 @@ Para cuidar entre varios a niños, mayores y también mascotas.
 ## Privacidad y seguridad
 
 - Los grupos se guardan en Supabase, en la Unión Europea (Frankfurt). Solo apodos: ni edad, ni peso, ni datos de contacto.
-- Las reglas de quién puede ver y cambiar qué están en la propia base de datos (`supabase/migrations`), no en la app: quien no es del grupo no ve nada, una toma solo la puede apuntar quien la da (y con su nombre), nadie puede borrar el historial de otros, y solo los administradores invitan, quitan miembros o borran el grupo. Las prueban 70 tests (`supabase/tests`) en cada cambio.
+- Las reglas de quién puede ver y cambiar qué están en la propia base de datos (`supabase/migrations`), no en la app: quien no es del grupo no ve nada, una toma solo la puede apuntar quien la da (y con su nombre), nadie puede borrar el historial de otros, y solo los administradores invitan, quitan miembros o borran el grupo. Las prueban 71 tests (`supabase/tests`) en cada cambio.
+- Supabase (plan gratis) pausa el proyecto tras 7 días sin uso. Para evitarlo, una tarea diaria de GitHub (`.github/workflows/despertar.yml`) llama a la función `ping`, que solo responde «ok» y no lee ningún dato.
 - El tiempo real va por un canal privado de cada grupo: solo lo escuchan sus miembros y no lleva datos (avisa de que hay cambios y la app los pide con sus permisos).
 - El historial se borra solo a los 12 meses.
 

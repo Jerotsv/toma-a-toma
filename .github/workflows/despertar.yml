@@ -1,0 +1,34 @@
+# Supabase (plan gratis) pausa el proyecto si pasa 7 días sin uso. Esta tarea hace cada día
+# una consulta mínima (la función ping, que solo responde «ok») para que nunca llegue a pausarse.
+# Usa la dirección y la clave pública del proyecto (variables del repositorio, las mismas de la web).
+name: Mantener Supabase despierto
+
+on:
+  schedule:
+    # Todos los días a las 06:00 UTC (GitHub puede retrasarlo un poco).
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Consultar Supabase
+        env:
+          URL: ${{ vars.VITE_SUPABASE_URL }}
+          CLAVE: ${{ vars.VITE_SUPABASE_KEY }}
+        run: |
+          if [ -z "$URL" ] || [ -z "$CLAVE" ]; then
+            echo "Faltan las variables VITE_SUPABASE_URL y VITE_SUPABASE_KEY del repositorio."
+            exit 1
+          fi
+          RESPUESTA=$(curl -s -m 30 --retry 3 --retry-delay 20 -X POST "$URL/rest/v1/rpc/ping" \
+            -H "apikey: $CLAVE" -H "Content-Type: application/json" -d '{}')
+          echo "Respuesta: $RESPUESTA"
+          if [ "$RESPUESTA" != '"ok"' ]; then
+            echo "Supabase no ha respondido bien. ¿Está pausado o falta aplicar la migración del despertador?"
+            exit 1
+          fi
