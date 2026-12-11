@@ -98,7 +98,70 @@ describe('dar una toma', () => {
   })
 })
 
+describe('alternar dos medicinas', () => {
+  it('si la otra se ha dejado de dar, «Ahora» sigue ofreciendo esta', () => {
+    // Apiretal nunca se dio y se paró: ya no hay con quién alternar, y Dalsy (dada hace 6 h 30) se puede dar.
+    start((d) => {
+      d.doses = d.doses.filter((x) => x.medicineId !== 'apiretal')
+      d.medicines.find((m) => m.id === 'apiretal')!.stoppedAt = new Date(Date.now() - 3_600_000).toISOString()
+    })
+    expect(screen.getByRole('button', { name: 'Dar ahora Dalsy a Lucía' })).toBeInTheDocument()
+  })
+
+  it('al añadir una medicina, solo se ofrece alternar con otra en marcha de la misma persona', async () => {
+    const dayAgo = new Date(Date.now() - 86_400_000).toISOString()
+    const user = start((d) => {
+      d.medicines.push(
+        { id: 'parada', patientId: 'toby', name: 'Parada', amount: '1', kind: 'asNeeded', everyHours: 8, startsAt: dayAgo, days: null, stoppedAt: new Date(Date.now() - 3_600_000).toISOString() },
+        { id: 'gotas', patientId: 'toby', name: 'Gotas', amount: '1', kind: 'asNeeded', everyHours: 8, startsAt: dayAgo, days: null },
+      )
+    })
+    await openTab(user, 'Casa')
+    await user.click(screen.getByRole('button', { name: '+ Añadir medicina' }))
+    const form = screen.getByRole('dialog', { name: 'Añadir medicina' })
+    await user.selectOptions(within(form).getByLabelText('¿Para quién?'), 'Toby')
+    await user.click(within(form).getByLabelText('Si hace falta'))
+    const alternate = within(form).getByLabelText('Alternar con (opcional)')
+    expect(within(alternate).queryByRole('option', { name: 'Parada' })).not.toBeInTheDocument()
+    await user.selectOptions(alternate, 'Gotas')
+    // Se cambia de persona después de elegir: lo elegido era de Toby y ya no vale.
+    await user.selectOptions(within(form).getByLabelText('¿Para quién?'), 'Lucía')
+    await user.type(within(form).getByLabelText('Medicina'), 'Nueva')
+    await user.type(within(form).getByLabelText('Cantidad'), '1')
+    await user.click(within(form).getByRole('button', { name: 'Añadir medicina' }))
+    const saved = JSON.parse(localStorage.getItem('toma.data')!).medicines as { name: string; alternateWith?: string }[]
+    expect(saved.find((m) => m.name === 'Nueva')?.alternateWith).toBeUndefined()
+    expect(saved.find((m) => m.name === 'Gotas')?.alternateWith).toBeUndefined()
+  })
+})
+
+describe('pautas de varios días', () => {
+  it('si la próxima es dentro de más de un día, no dice «mañana»', async () => {
+    // Cada 72 h, dada hace 1 h: la próxima es dentro de 71 h, a cualquier hora que se pase la prueba.
+    const hourAgo = new Date(Date.now() - 3_600_000).toISOString()
+    const user = start((d) => {
+      d.medicines.push({ id: 'vitamina', patientId: 'antonio', name: 'Vitamina D', amount: '1', kind: 'fixed', everyHours: 72, startsAt: hourAgo, days: null })
+      d.doses.push({ id: 'vit-1', medicineId: 'vitamina', at: hourAgo, by: 'Papá' })
+    })
+    await openTab(user, 'Papás')
+    const row = screen.getByRole('button', { name: 'Vitamina D de Abuelo Antonio' })
+    expect(row).not.toHaveTextContent('mañana')
+    expect(row).toHaveTextContent(new Date(Date.now() + 71 * 3_600_000).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric' }))
+  })
+})
+
 describe('cambiar la hora de la próxima', () => {
+  it('vale aunque el reloj de quien dio la última vaya un poco por delante', async () => {
+    const user = start((d) => {
+      d.doses.push({ id: 'adelantada', medicineId: 'sintrom', at: new Date(Date.now() + 60_000).toISOString(), by: 'Marta' })
+    })
+    await openTab(user, 'Papás')
+    await user.click(screen.getByRole('button', { name: 'Sintrom de Abuelo Antonio' }))
+    await user.click(screen.getByRole('button', { name: 'Cambiar la hora de la próxima' }))
+    await user.click(screen.getByRole('button', { name: 'Cambiar hora' }))
+    expect(screen.getByText('Hora cambiada por Papá')).toBeInTheDocument()
+  })
+
   it('un administrador puede cambiarla, y tiene que confirmarlo', async () => {
     const user = start((d) => d)
     await openTab(user, 'Papás')
@@ -129,6 +192,11 @@ describe('añadir medicina', () => {
     const form = screen.getByRole('dialog', { name: 'Añadir medicina' })
     await user.click(within(form).getByRole('button', { name: 'Añadir medicina' }))
     expect(within(form).getAllByText('Falta rellenar este dato.')).toHaveLength(2)
+    // El lector de pantalla sabe qué campo está mal y por qué.
+    expect(within(form).getByLabelText('Medicina')).toBeInvalid()
+    expect(within(form).getByLabelText('Medicina')).toHaveAccessibleDescription('Falta rellenar este dato.')
+    expect(within(form).getByLabelText('Cantidad')).toHaveAccessibleDescription(/Como la indique el médico.*Falta rellenar este dato\./)
+    expect(within(form).getByLabelText('Cada cuántas horas')).toBeValid()
   })
 
   it('no deja poner valores que no tienen sentido (los mismos límites que el servidor)', async () => {
@@ -220,6 +288,7 @@ describe('grupos reales', () => {
       load: async () => { if (offline) throw new TypeError('Failed to fetch'); return structuredClone(data) },
       send: async () => {},
       createGroup: async () => 'g',
+      deleteMyData: async () => {},
       createInvite: async () => 'CODIGO123',
       revokeInvites: async () => {},
       inviteInfo: async (tok) => (tok === 'bueno' ? { groupName: 'Papás', valid: true, alreadyMember: false } : { groupName: 'Papás', valid: false, alreadyMember: false }),
@@ -244,6 +313,9 @@ describe('grupos reales', () => {
     const form = screen.getByRole('dialog', { name: 'Crear un grupo' })
     await user.type(within(form).getByLabelText('Nombre del grupo'), 'Papás')
     await user.type(within(form).getByLabelText('¿Cómo te llaman en la familia?'), 'Jero')
+    // Datos de salud: sin aceptar que se guarden no se puede crear (RGPD art. 9).
+    expect(within(form).getByRole('button', { name: 'Crear un grupo' })).toBeDisabled()
+    await user.click(within(form).getByRole('checkbox', { name: /Acepto que Toma a toma guarde/ }))
     await user.click(within(form).getByRole('button', { name: 'Crear un grupo' }))
     expect(await screen.findByText(/Añade a quien toma medicinas/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Papás', current: 'page' })).toBeInTheDocument()
@@ -257,6 +329,8 @@ describe('grupos reales', () => {
     const { unmount } = render(<App cloud={cloud} />)
     expect(await screen.findByRole('heading', { name: 'Te han invitado a «Papás»' })).toBeInTheDocument()
     await user.type(screen.getByLabelText('¿Cómo te llaman en la familia?'), 'Marta')
+    expect(screen.getByRole('button', { name: 'Unirme al grupo' })).toBeDisabled()
+    await user.click(screen.getByRole('checkbox', { name: /Acepto que Toma a toma guarde/ }))
     await user.click(screen.getByRole('button', { name: 'Unirme al grupo' }))
     expect(cloud.joined).toEqual(['Marta'])
     expect(location.hash).toBe('')
@@ -265,6 +339,18 @@ describe('grupos reales', () => {
     window.history.replaceState(null, '', '/#/unirse/caducado')
     render(<App cloud={fakeCloud()} />)
     expect(await screen.findByText(/ha caducado o lo han anulado/)).toBeInTheDocument()
+  })
+
+  it('un enlace abierto con la app ya abierta (solo cambia el «#») también lleva a unirse', async () => {
+    localStorage.setItem('toma.lang', '"es"')
+    localStorage.setItem('toma.mode', '"cloud"')
+    render(<App cloud={fakeCloud()} />)
+    await screen.findByRole('navigation', { name: 'Grupos' })
+    act(() => {
+      window.history.replaceState(null, '', '/#/unirse/bueno')
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+    expect(await screen.findByRole('heading', { name: 'Te han invitado a «Papás»' })).toBeInTheDocument()
   })
 
   it('el admin ve a los miembros, puede invitar y gestionar el grupo', async () => {
@@ -302,6 +388,7 @@ describe('grupos reales', () => {
     const user = userEvent.setup()
     render(<App cloud={fakeCloud({ joinError: '42501' })} />)
     await user.type(await screen.findByLabelText('¿Cómo te llaman en la familia?'), 'Marta')
+    await user.click(screen.getByRole('checkbox', { name: /Acepto que Toma a toma guarde/ }))
     await user.click(screen.getByRole('button', { name: 'Unirme al grupo' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Te han quitado de este grupo')
   })

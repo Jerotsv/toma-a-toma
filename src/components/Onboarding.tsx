@@ -5,6 +5,7 @@ import type { ID } from '../domain/types'
 import type { Dict } from '../i18n'
 import { Logo } from './Icons'
 import { Sheet } from './Sheet'
+import { ConsentCheck, PrivacyDetails } from './Privacy'
 
 const input = 'h-12 rounded-2xl border-[1.5px] border-line bg-bg px-3 text-base font-semibold'
 
@@ -23,6 +24,7 @@ function NameField({ label, hint, value, onChange }: { label: string; hint?: str
 export function CreateGroup({ t, cloud, myName, onCreated, onClose }: { t: Dict; cloud: Cloud; myName: string; onCreated: (id: ID) => void; onClose: () => void }) {
   const [name, setName] = useState('')
   const [me, setMe] = useState(myName)
+  const [consent, setConsent] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
   return (
@@ -31,17 +33,19 @@ export function CreateGroup({ t, cloud, myName, onCreated, onClose }: { t: Dict;
         className="flex flex-col gap-4"
         onSubmit={async (e) => {
           e.preventDefault()
-          if (!name.trim() || !me.trim()) return
+          if (!name.trim() || !me.trim() || !consent) return
           setBusy(true); setError(false)
           try { await cloud.session(); onCreated(await cloud.createGroup(name.trim(), me.trim())) } catch { setError(true) } finally { setBusy(false) }
         }}
       >
         <NameField label={t.groupName} hint={t.createGroupHint} value={name} onChange={setName} />
         {!myName && <NameField label={t.myName} hint={t.myNameHint} value={me} onChange={setMe} />}
+        <ConsentCheck t={t} checked={consent} onChange={setConsent} />
         {error && <p role="alert" className="text-sm font-bold text-accent-ink">{t.error}</p>}
-        <button type="submit" disabled={busy || !name.trim() || !me.trim()} className="h-13 rounded-2xl bg-primary text-base font-extrabold text-on-primary disabled:opacity-50">
+        <button type="submit" disabled={busy || !name.trim() || !me.trim() || !consent} className="h-13 rounded-2xl bg-primary text-base font-extrabold text-on-primary disabled:opacity-50">
           {busy ? t.creating : t.createGroup}
         </button>
+        <PrivacyDetails t={t} />
       </form>
     </Sheet>
   )
@@ -66,6 +70,7 @@ function Screen({ appName, children }: { appName: string; children: ReactNode })
 export function Join({ t, cloud, token, myName, onJoined, onCancel }: { t: Dict; cloud: Cloud; token: string; myName: string; onJoined: (id: ID | null) => void; onCancel: () => void }) {
   const [info, setInfo] = useState<'loading' | 'error' | null | { groupName: string; valid: boolean; alreadyMember: boolean }>('loading')
   const [me, setMe] = useState(myName)
+  const [consent, setConsent] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<null | 'removed' | 'error'>(null)
 
@@ -97,7 +102,7 @@ export function Join({ t, cloud, token, myName, onJoined, onCancel }: { t: Dict;
         className="flex flex-col gap-4"
         onSubmit={async (e) => {
           e.preventDefault()
-          if (!me.trim()) return
+          if (!me.trim() || !consent) return
           setBusy(true); setFailed(null)
           try { onJoined(await cloud.joinGroup(token, me.trim())) } catch (err) {
             // Caducado o anulado mientras tanto, te habían quitado del grupo o un fallo de conexión.
@@ -108,9 +113,11 @@ export function Join({ t, cloud, token, myName, onJoined, onCancel }: { t: Dict;
         }}
       >
         <NameField label={t.myName} hint={t.myNameHint} value={me} onChange={setMe} />
+        <ConsentCheck t={t} checked={consent} onChange={setConsent} />
         {failed === 'error' && <p role="alert" className="text-sm font-bold text-accent-ink">{t.error}</p>}
-        <button type="submit" disabled={busy || !me.trim()} className="h-14 rounded-2xl bg-primary text-lg font-extrabold text-on-primary disabled:opacity-50">{busy ? t.joining : t.join}</button>
+        <button type="submit" disabled={busy || !me.trim() || !consent} className="h-14 rounded-2xl bg-primary text-lg font-extrabold text-on-primary disabled:opacity-50">{busy ? t.joining : t.join}</button>
         <p className="text-sm text-mute">{t.disclaimer}</p>
+        <PrivacyDetails t={t} />
       </form>
     </Screen>
   )

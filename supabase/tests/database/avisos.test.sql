@@ -3,7 +3,7 @@
 -- Ana y Beto están en «Casa»; Caro no.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(21);
+select plan(26);
 
 insert into auth.users (id, email, is_anonymous) values
   ('00000000-0000-0000-0000-00000000000a', null, true),
@@ -73,6 +73,31 @@ select is(public.avisos_clave_ok(null), false, 'ni sin clave');
 select is(has_function_privilege('authenticated', 'public.avisos_clave_ok(text)', 'execute'), false, 'los usuarios no pueden ni probar claves');
 select is(has_table_privilege('anon', 'public.notify_prefs', 'select'), false, 'y sin sesión no se ve nada de los avisos');
 select is(has_function_privilege('anon', 'public.save_push(text, text, text, text)', 'execute') or has_function_privilege('anon', 'public.delete_push(text)', 'execute'), false, 'ni se pueden activar o quitar avisos');
+
+-- ── Como mucho 10 móviles por persona (si no, la función de avisos no llegaría a tiempo para nadie) ──
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select public.save_push('https://push.example/ana-de-siempre', 'p', 'a', 'es');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+select public.save_push('https://push.example/caro-' || n, 'p', 'a', 'es') from generate_series(1, 12) n;
+select pg_temp.as_role('postgres');
+select is((select count(*) from public.push_subscriptions where user_id = '00000000-0000-0000-0000-00000000000c'), 10::bigint,
+  'quien apunta muchos móviles se queda con los 10 últimos');
+select ok(exists (select 1 from public.push_subscriptions where endpoint = 'https://push.example/caro-12'), 'el último que apuntó se queda siempre');
+select ok(exists (select 1 from public.push_subscriptions where endpoint = 'https://push.example/ana-de-siempre'), 'y los móviles de los demás no se tocan');
+
+-- ── Qué funciones se pueden llamar desde fuera ──
+select is(
+  (select array_agg(p.oid::regprocedure::text order by p.oid::regprocedure::text) from pg_proc p
+   where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute')),
+  array['ping()'], 'sin sesión, solo ping');
+select is(
+  (select array_agg(p.oid::regprocedure::text order by p.oid::regprocedure::text) from pg_proc p
+   where p.pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute')),
+  array['can_listen(text)', 'create_group(text,text)', 'create_invite(uuid)', 'delete_group(uuid)', 'delete_my_data()', 'delete_push(text)',
+        'invite_info(text)', 'is_admin(uuid)', 'is_member(uuid)', 'join_group(text,text)', 'leave_group(uuid)', 'ping()',
+        'remove_member(uuid,uuid)', 'revoke_invites(uuid)', 'save_push(text,text,text,text)', 'set_admin(uuid,uuid,boolean)',
+        'set_my_name(text)'],
+  'con sesión, solo las funciones de la app (las internas y los disparadores, no)');
 
 select * from finish();
 rollback;

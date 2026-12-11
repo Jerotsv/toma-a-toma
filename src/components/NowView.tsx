@@ -3,7 +3,7 @@ import { useId } from 'react'
 import { useApp } from '../app-context'
 import { DAY, alternateTurn, statusOf, timeLeft, type Status } from '../domain/schedule'
 import type { Group, Medicine, Patient } from '../domain/types'
-import { PatientName, useMedSummary } from './Pillbox'
+import { PatientName, isActive, useMedSummary } from './Pillbox'
 
 interface Item { med: Medicine; patient: Patient; group: Group; status: Status }
 
@@ -62,10 +62,10 @@ export function NowView() {
     return patient && group ? [{ med, patient, group, status: statusOf(med, data.doses, now) }] : []
   })
   const byTime = (a: Item, b: Item) => (a.status.nextAt?.getTime() ?? 0) - (b.status.nextAt?.getTime() ?? 0)
-  // De dos alternas, solo se sugiere la que toca.
+  // De dos alternas, solo se sugiere la que toca (si la otra ya terminó o se paró, ya no se alterna).
   const isTurn = (it: Item) => {
     const partner = data.medicines.find((m) => m.id === it.med.alternateWith)
-    return !partner || alternateTurn(it.med, partner, data.doses) === it.med.id
+    return !partner || !isActive(statusOf(partner, data.doses, now)) || alternateTurn(it.med, partner, data.doses) === it.med.id
   }
 
   const due = items.filter((i) => i.status.state === 'due' || i.status.state === 'late').sort(byTime)

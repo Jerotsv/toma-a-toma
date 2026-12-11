@@ -94,7 +94,12 @@ export function MedicineSheet({ medicineId, onClose }: { medicineId: ID; onClose
             e.preventDefault()
             if (!chosen) return
             if (mode === 'past') give(med.id, chosen)
-            else dispatch({ type: 'moveNext', medicineId: med.id, at: chosen.toISOString(), setAt: now.toISOString() })
+            else {
+              // El cambio vale hasta la siguiente toma: se apunta después de la última que se ve, aunque «now»
+              // lleve unos segundos sin actualizarse o el reloj de quien la dio vaya un poco por delante.
+              const setAt = Math.max(Date.now(), status.last ? Date.parse(status.last.at) + 1 : 0)
+              dispatch({ type: 'moveNext', medicineId: med.id, at: chosen.toISOString(), setAt: new Date(setAt).toISOString() })
+            }
             setMode(null)
           }}
         >

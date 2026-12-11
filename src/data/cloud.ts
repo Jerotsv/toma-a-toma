@@ -140,6 +140,8 @@ export interface Cloud {
   removeMember(groupId: ID, userId: ID): Promise<void>
   setAdmin(groupId: ID, userId: ID, admin: boolean): Promise<void>
   deleteGroup(groupId: ID): Promise<void>
+  /** «Borrar mis datos»: sale de todos los grupos, borra el usuario en el servidor y cierra la sesión aquí. */
+  deleteMyData(): Promise<void>
   /**
    * Avisa cuando otro móvil cambia algo en estos grupos (cada grupo tiene su canal privado: solo lo
    * escuchan sus miembros). Devuelve la función para dejar de escuchar.
@@ -162,6 +164,8 @@ export interface Avisos {
   remove(endpoint: string): Promise<void>
   quiet(): Promise<Quiet | null>
   setQuiet(quiet: Quiet | null, tz: string): Promise<void>
+  /** La zona horaria del móvil: con ella salen bien las horas de los avisos (sin tocar las horas de silencio). */
+  setTz(tz: string): Promise<void>
   group(groupId: ID): Promise<GroupNotify>
   setGroup(groupId: ID, value: GroupNotify): Promise<void>
 }
@@ -223,6 +227,10 @@ export function createCloud(sb: SupabaseClient): Cloud {
     removeMember: (groupId, userId) => rpc('remove_member', { p_group: groupId, p_user: userId }),
     setAdmin: (groupId, userId, admin) => rpc('set_admin', { p_group: groupId, p_user: userId, p_admin: admin }),
     deleteGroup: (groupId) => rpc('delete_group', { p_group: groupId }),
+    async deleteMyData() {
+      await rpc('delete_my_data', {})
+      await sb.auth.signOut({ scope: 'local' })
+    },
     listen(groupIds, onChange) {
       let stopped = false
       const channels: ReturnType<SupabaseClient['channel']>[] = []
@@ -246,6 +254,10 @@ export function createCloud(sb: SupabaseClient): Cloud {
       async setQuiet(quiet, tz) {
         const me = await session()
         await ok(sb.from('notify_settings').upsert({ user_id: me, quiet_from: quiet?.from ?? null, quiet_to: quiet?.to ?? null, tz }))
+      },
+      async setTz(tz) {
+        const me = await session()
+        await ok(sb.from('notify_settings').upsert({ user_id: me, tz }))
       },
       async group(groupId) {
         const rows = await ok<GroupNotify[]>(sb.from('notify_prefs').select('due,given').eq('group_id', groupId))

@@ -8,6 +8,7 @@ import { dicts } from '../i18n'
 import { sampleData } from '../data/sample'
 import type { Avisos, Cloud, GroupNotify, Quiet } from '../data/cloud'
 import { GroupNotifySection, NotifySettings } from './Notifications'
+import { syncPush } from '../data/push'
 
 function fakeAvisos() {
   const state = { saved: [] as unknown[], removed: [] as string[], quiet: null as Quiet | null, tz: '', group: null as GroupNotify | null }
@@ -16,6 +17,7 @@ function fakeAvisos() {
     remove: async (e) => { state.removed.push(e) },
     quiet: async () => state.quiet,
     setQuiet: async (q, tz) => { state.quiet = q; state.tz = tz },
+    setTz: async (tz) => { state.tz = tz },
     group: async () => state.group ?? { due: true, given: false },
     setGroup: async (_g, v) => { state.group = v },
   }
@@ -70,6 +72,9 @@ describe('avisos en Ajustes', () => {
     expect(pushManager.subscribe).toHaveBeenCalledWith(expect.objectContaining({ userVisibleOnly: true }))
     expect(state.saved).toEqual([{ endpoint: 'https://push.example/movil', p256dh: 'clave-p256dh', auth: 'clave-auth', lang: 'es' }])
     expect(await screen.findByText('Avisos activados en este móvil.')).toBeInTheDocument()
+    // La zona horaria se guarda ya al activarlos (las horas de los avisos salen en la hora de este móvil).
+    expect(state.tz).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone)
+    expect(state.quiet).toBeNull()
 
     await user.click(await screen.findByRole('checkbox', { name: 'Horas de silencio' }))
     await waitFor(() => expect(state.quiet).toEqual({ from: '23:00', to: '07:00' }))
@@ -87,6 +92,15 @@ describe('avisos en Ajustes', () => {
     expect(state.removed).toEqual(['https://push.example/movil'])
     expect(sub.unsubscribe).toHaveBeenCalled()
     expect(await screen.findByRole('button', { name: 'Activar avisos en este móvil' })).toBeInTheDocument()
+  })
+
+  it('al abrir la app, un móvil con avisos le recuerda al servidor su idioma y su zona horaria', async () => {
+    browserWithPush('granted')
+    const { avisos, state } = fakeAvisos()
+    await (navigator.serviceWorker.ready as Promise<{ pushManager: { subscribe: () => Promise<unknown> } }>).then((r) => r.pushManager.subscribe())
+    await syncPush(avisos, 'en')
+    expect(state.saved).toEqual([expect.objectContaining({ endpoint: 'https://push.example/movil', lang: 'en' })])
+    expect(state.tz).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone)
   })
 
   it('si la app aún no tiene su clave de avisos, no culpa al navegador', async () => {
@@ -149,6 +163,12 @@ describe('el aviso en el móvil (push-sw.js)', () => {
     const w = loadWorker()
     await run(w.listeners.push, { data: { json: () => ({ title: 'Toca Amoxicilina a Lucía', body: '5 ml · Casa', tag: 'med:amoxi', url: 'https://jerotsv.github.io/toma-a-toma/' }) } })
     expect(w.showNotification).toHaveBeenCalledWith('Toca Amoxicilina a Lucía', expect.objectContaining({ body: '5 ml · Casa', tag: 'med:amoxi', renotify: true, requireInteraction: true }))
+  })
+
+  it('un aviso sin etiqueta también se muestra (Chrome no deja «renotify» sin etiqueta)', async () => {
+    const w = loadWorker()
+    await run(w.listeners.push, { data: { json: () => ({ title: 'Toma a toma', body: 'Hola' }) } })
+    expect(w.showNotification).toHaveBeenCalledWith('Toma a toma', expect.objectContaining({ renotify: false, tag: undefined }))
   })
 
   it('al tocarlo abre la app, o la trae al frente si ya estaba abierta', async () => {

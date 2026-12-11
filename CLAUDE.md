@@ -17,8 +17,8 @@ El `README.md` explica qué hace la app y cómo arrancarla. Este archivo recoge 
 
 **Cada cambio va con sus tests y `npm run check` debe pasar antes de subir.** GitHub Actions (`publicar.yml`) pasa tipos, revisión del código, tests de la app y tests de la base de datos antes de publicar; si algo falla, no se publica. Si arreglas un fallo, primero escribe el test que lo reproduce.
 
-- `npm run check` = `typecheck` + `lint` (ESLint con jsx-a11y, 0 avisos) + `npm test` (Vitest). 119 tests de la app.
-- `npm run test:db` = reglas de la base de datos con pgTAP (`supabase/tests/database`), 92 tests. Necesita `npx supabase start` (Docker).
+- `npm run check` = `typecheck` + `lint` (ESLint con jsx-a11y, 0 avisos) + `npm test` (Vitest). 139 tests de la app.
+- `npm run test:db` = reglas de la base de datos con pgTAP (`supabase/tests/database`), 111 tests. Necesita `npx supabase start` (Docker).
 - Si cambian los números, actualízalos en el README y en el caso de estudio del portfolio (`src/content.ts` de `Jerotsv.github.io`, ES y EN).
 - Los tests de interfaz llevan `// @vitest-environment jsdom` al principio. `src/test/setup.ts` pone un `localStorage` en memoria (Node 26 tapa el de jsdom).
 - Ojo con los tests que dependen de la hora del día: fija el reloj o prepara los datos para que no fallen a ciertas horas.
@@ -34,7 +34,8 @@ El `README.md` explica qué hace la app y cómo arrancarla. Este archivo recoge 
 - **Avisa pero no bloquea:** si es antes de tiempo o si otro la acaba de dar («X la dio hace 1 minuto»). Deshacer 10 s, apuntar tomas anteriores, todo cambio se ve en el historial. Funciona sin conexión.
 - **Avisos en el móvil:** cuando toca y, si a los 15 min nadie la apuntó, otra vez (solo una). Cada persona elige en cada grupo: «cuando toca» (sí de entrada) y «cuando otra persona da una toma» (no de entrada). Horas de silencio en Ajustes. En iPhone solo con la app instalada en la pantalla de inicio (iOS 16.4+). Se descartó la alarma del móvil.
 - **Pantallas:** «Ahora» con lo que toca en todos los grupos (lo más urgente arriba) y una pestaña por grupo. Historial de 12 meses. Modo noche. ES/EN.
-- **No recomienda dosis** y lo dice claramente.
+- **No recomienda dosis** y lo dice claramente: no es un producto sanitario, los avisos pueden fallar y ante una urgencia, 112. Nunca debe calcular ni sugerir dosis (dejaría de ser una app de notas y pasaría a ser un producto sanitario).
+- **Privacidad (dic. 2026, revisión legal):** son datos de salud (RGPD art. 9.2.a), así que crear o unirse exige marcar la casilla de consentimiento y se guarda `members.consented_at`. La política completa vive en `privacySections` de `src/i18n.ts` (ES/EN) y se ve en la bienvenida, al crear, al unirse y en Ajustes; si cambia lo que se guarda o cuánto tiempo, actualízala y su fecha. Responsable y contacto: Jerónimo Tostado, jeronimotsv@gmail.com. «Borrar mis datos» en Ajustes (`delete_my_data`) y borrado automático de grupos y sesiones sin uso en 12 meses (`olvidar_lo_parado`, cada noche). Los avisos siguen mostrando la medicina y el nombre en la pantalla de bloqueo (decisión del autor), y la política lo explica. Pendiente fuera del código: aceptar el acuerdo de tratamiento de datos (DPA) de Supabase.
 - **Demo:** familia de ejemplo que solo se guarda en el móvil, sin cuenta.
 - **Próximos pasos (fase 2):** botiquín con caducidades e historial en PDF para el médico.
 - **Para el caso de estudio:** «Mi Pastillero» es un recordatorio personal, no cuidado compartido.

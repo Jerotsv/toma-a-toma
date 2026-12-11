@@ -15,6 +15,7 @@ function fakeCloud(initial: Data) {
   let broken = false
   const cloud: Cloud = {
     session: async () => 'me',
+    deleteMyData: async () => {},
     load: async () => {
       if (!online) throw new TypeError('Failed to fetch')
       if (broken) throw { message: 'JWT expired', code: 'PGRST301' }

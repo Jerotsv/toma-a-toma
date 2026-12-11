@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { fromRows, isOffline, toRequests, type Rows } from './cloud'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { createCloud, fromRows, isOffline, toRequests, type Rows } from './cloud'
 import { sampleData } from './sample'
 import { notifyJoins } from './useCloud'
 import type { Data } from '../domain/types'
@@ -98,5 +99,17 @@ describe('avisos de quién entra', () => {
     expect(seen).toEqual(['Marta@Papás'])
     notifyJoins(sampleData(new Date()), sampleData(new Date()), (n) => seen.push(n))
     expect(seen).toHaveLength(1)
+  })
+})
+
+describe('avisos: zona horaria', () => {
+  it('guardar la zona horaria del móvil no borra las horas de silencio', async () => {
+    const calls: unknown[] = []
+    const sb = {
+      auth: { getSession: async () => ({ data: { session: { user: { id: A } } } }) },
+      from: (table: string) => ({ upsert: async (v: unknown) => { calls.push([table, v]); return { data: null, error: null } } }),
+    }
+    await createCloud(sb as unknown as SupabaseClient).avisos!.setTz('America/Bogota')
+    expect(calls).toEqual([['notify_settings', { user_id: A, tz: 'America/Bogota' }]])
   })
 })

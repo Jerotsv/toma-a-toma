@@ -29,7 +29,7 @@ export interface Status {
   day?: { n: number; total: number }
   /** Si hace falta: por qué hay que esperar. */
   reason?: 'gap' | 'maxPerDay'
-  /** La próxima la ha movido un administrador. */
+  /** Alguien del grupo ha cambiado la hora de la próxima. */
   moved?: boolean
 }
 
@@ -40,7 +40,7 @@ export function dosesOf(medicineId: ID, doses: Dose[]): Dose[] {
   return doses.filter((d) => d.medicineId === medicineId).sort((a, b) => t(b.at) - t(a.at))
 }
 
-/** El cambio de hora de un administrador vale mientras no se haya dado una toma después de hacerlo. */
+/** El cambio de hora (lo puede hacer cualquiera del grupo) vale mientras no se haya dado una toma después de hacerlo. */
 function activeOverride(med: Medicine, last?: Dose) {
   const o = med.nextOverride
   if (!o) return undefined
@@ -130,10 +130,21 @@ export function dayStart(now: Date): Date {
   return d
 }
 
+/**
+ * Fin del «día» del pastillero (las 06:00 del día siguiente). Se cuenta en el calendario, no sumando 24 h:
+ * el día del cambio de hora dura 23 o 25 horas.
+ */
+export function dayEnd(now: Date): Date {
+  const d = dayStart(now)
+  d.setDate(d.getDate() + 1)
+  d.setHours(6, 0, 0, 0)
+  return d
+}
+
 /** Tomas de una medicina en el día del pastillero, por franja. */
 export function dosesToday(medicineId: ID, doses: Dose[], now: Date): Record<Slot, Dose[]> {
   const from = dayStart(now).getTime()
-  const to = from + DAY
+  const to = dayEnd(now).getTime()
   const out: Record<Slot, Dose[]> = { morning: [], afternoon: [], night: [] }
   for (const d of dosesOf(medicineId, doses).reverse()) {
     const ms = t(d.at)
@@ -144,8 +155,7 @@ export function dosesToday(medicineId: ID, doses: Dose[], now: Date): Record<Slo
 
 /** ¿La próxima toma cae dentro del día del pastillero que se ve? */
 export function isToday(d: Date, now: Date): boolean {
-  const from = dayStart(now).getTime()
-  return d.getTime() >= from && d.getTime() < from + DAY
+  return d.getTime() >= dayStart(now).getTime() && d.getTime() < dayEnd(now).getTime()
 }
 
 /** Tiempo que falta, redondeado al minuto hacia arriba: «1 h 05 min». */

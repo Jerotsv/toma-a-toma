@@ -1,7 +1,7 @@
 // La vista de un grupo: un pastillero con una fila por medicina y tres compartimentos (mañana, tarde y noche).
 // Cada compartimento enseña lo que ya se dio, el botón «Dar ahora» si toca, o la hora de la próxima.
 import { useApp } from '../app-context'
-import { DAY, SLOTS, alternateTurn, dosesToday, isToday, slotOf, statusOf, timeLeft, type Slot, type Status } from '../domain/schedule'
+import { DAY, SLOTS, alternateTurn, dayEnd, dosesToday, isToday, slotOf, statusOf, timeLeft, type Slot, type Status } from '../domain/schedule'
 import type { Medicine, Patient } from '../domain/types'
 import { Check, Paw } from './Icons'
 
@@ -26,7 +26,7 @@ export function useMedSummary() {
     ].filter(Boolean).join(' · ')
 }
 
-const isActive = (s: Status) => s.state !== 'finished' && s.state !== 'stopped'
+export const isActive = (s: Status) => s.state !== 'finished' && s.state !== 'stopped'
 
 function Compartment({ med, patient, status, slot }: { med: Medicine; patient: Patient; status: Status; slot: Slot }) {
   const { t, data, now, give } = useApp()
@@ -87,7 +87,11 @@ function MedicineRow({ med, patient, status }: { med: Medicine; patient: Patient
   const partner = med.alternateWith ? data.medicines.find((m) => m.id === med.alternateWith) : undefined
   const partnerActive = partner && isActive(statusOf(partner, data.doses, now))
   const myTurn = partner && partnerActive ? alternateTurn(med, partner, data.doses) === med.id : undefined
-  const tomorrow = status.state === 'wait' && status.nextAt && !isToday(status.nextAt, now)
+  // Si la próxima no es hoy: «mañana 08:00» o, si es más adelante (pautas de más de un día), «vie. 18 08:00».
+  const later = status.state === 'wait' && status.nextAt && !isToday(status.nextAt, now) ? status.nextAt : null
+  const laterText = later && (later < dayEnd(dayEnd(now))
+    ? t.tomorrowAt(t.clock(later))
+    : `${later.toLocaleDateString(t.locale, { weekday: 'short', day: 'numeric' })} ${t.clock(later)}`)
 
   return (
     <div className="grid grid-cols-[minmax(0,7rem)_repeat(3,minmax(0,1fr))] gap-1.5">
@@ -103,7 +107,7 @@ function MedicineRow({ med, patient, status }: { med: Medicine; patient: Patient
         </span>
         <span className="mt-0.5 block text-xs leading-snug text-mute">{summary(med, status)}</span>
         {partner && partnerActive && myTurn === false && <span className="block text-xs leading-snug text-mute">{t.alternates(partner.name)}</span>}
-        {tomorrow && status.nextAt && <span className="block text-xs font-bold leading-snug text-mute">{t.tomorrowAt(t.clock(status.nextAt))}</span>}
+        {laterText && <span className="block text-xs font-bold leading-snug text-mute">{laterText}</span>}
         {status.day && <TreatmentBar day={status.day} />}
       </button>
       {SLOTS.map((slot) => (

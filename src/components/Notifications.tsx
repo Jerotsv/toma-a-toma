@@ -2,12 +2,11 @@
 import { useEffect, useId, useState } from 'react'
 import { useApp } from '../app-context'
 import { DEFAULT_GROUP_NOTIFY, type GroupNotify, type Quiet } from '../data/cloud'
-import { disablePush, enablePush, pushState, type PushState } from '../data/push'
+import { deviceTimeZone, disablePush, enablePush, pushState, type PushState } from '../data/push'
 import type { ID } from '../domain/types'
 import type { Lang } from '../i18n'
 
 const DEFAULT_QUIET: Quiet = { from: '23:00', to: '07:00' }
-const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Madrid'
 
 /** Cómo están los avisos en este móvil (se mira al abrir; cambia al activarlos o desactivarlos). */
 function usePushState() {
@@ -81,7 +80,7 @@ function QuietHours() {
   }, [avisos])
 
   async function save(next: Quiet | null) {
-    try { await avisos.setQuiet(next, timeZone()); setQuiet(next); notify(t.saved) } catch { notify(t.error) }
+    try { await avisos.setQuiet(next, deviceTimeZone()); setQuiet(next); notify(t.saved) } catch { notify(t.error) }
   }
 
   if (quiet === 'loading') return null

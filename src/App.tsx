@@ -22,6 +22,7 @@ import { Settings } from './components/Settings'
 import { Sheet } from './components/Sheet'
 import { GroupSheet } from './components/GroupSheet'
 import { CreateGroup, Join, tokenFromHash } from './components/Onboarding'
+import { PrivacyDetails } from './components/Privacy'
 import { useUpdate } from './update'
 
 /** Tiempo para deshacer una toma. */
@@ -54,6 +55,7 @@ function Welcome({ t, onDemo, onCreate }: { t: (typeof dicts)[Lang]; onDemo: () 
         <button type="button" onClick={onDemo} className={`h-14 rounded-2xl text-lg font-extrabold ${onCreate ? 'bg-chip' : 'bg-primary text-on-primary'}`}>{t.tryDemo}</button>
         <p className="text-sm text-mute">{onCreate ? t.noGroupsText : t.demoNote}</p>
         <p className="text-sm text-mute">{t.disclaimer}</p>
+        <PrivacyDetails t={t} />
       </div>
     </main>
   )
@@ -69,6 +71,12 @@ export default function App({ cloud = defaultCloud }: { cloud?: Cloud | null }) 
   const [confirm, setConfirm] = useState<Confirm | null>(null)
   const [toast, setToast] = useState<Toast | null>(null)
   const [invite, setInvite] = useState(() => tokenFromHash(location.hash))
+  // Un enlace de invitación abierto con la app ya abierta en esta pestaña (solo cambia el «#»).
+  useEffect(() => {
+    const onHash = () => { const token = tokenFromHash(location.hash); if (token) setInvite(token) }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
   const now = useNow()
   const update = useUpdate()
   const t = dicts[lang]
@@ -167,7 +175,7 @@ export default function App({ cloud = defaultCloud }: { cloud?: Cloud | null }) 
   // Enlace de invitación (#/unirse/…): antes que nada.
   if (invite && cloud) {
     const done = (groupId: ID | null) => { history.replaceState(null, '', location.pathname); setInvite(null); startCloud(groupId) }
-    return <Join t={t} cloud={cloud} token={invite} myName={activeMode === 'cloud' ? data?.me ?? '' : ''} onJoined={done} onCancel={() => { history.replaceState(null, '', location.pathname); setInvite(null) }} />
+    return <Join key={invite} t={t} cloud={cloud} token={invite} myName={activeMode === 'cloud' ? data?.me ?? '' : ''} onJoined={done} onCancel={() => { history.replaceState(null, '', location.pathname); setInvite(null) }} />
   }
 
   // Grupos reales: cargando por primera vez (o sin poder cargar: sin conexión o con un fallo del servidor).

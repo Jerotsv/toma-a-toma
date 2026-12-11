@@ -36,7 +36,7 @@ export interface Patient {
   tint: Tint
 }
 
-/** Un administrador ha cambiado la hora de la próxima toma. Vale hasta que se da una toma después. */
+/** Alguien del grupo ha cambiado la hora de la próxima toma. Vale hasta que se da una toma después. */
 export interface NextOverride {
   at: string
   setAt: string

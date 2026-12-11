@@ -1,6 +1,6 @@
 // Todos los cambios de los datos pasan por aquí, como «acciones» (dar una toma, deshacerla, añadir una
 // medicina…). Es una función pura: los mismos datos y la misma acción dan siempre el mismo resultado.
-// Así se puede probar sin pantalla, y en el paso 2 las mismas acciones se enviarán a la base de datos.
+// Así se puede probar sin pantalla; en los grupos reales, cada acción se traduce en peticiones a la base de datos (cloud.ts).
 import type { Data, Dose, ID, Medicine, Patient } from '../domain/types'
 import { DAY } from '../domain/schedule'
 

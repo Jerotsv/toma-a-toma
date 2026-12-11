@@ -21,6 +21,9 @@ export function isInstalled(): boolean {
   return window.matchMedia?.('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true
 }
 
+/** La zona horaria de este móvil («Europe/Madrid»). */
+export const deviceTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Madrid'
+
 const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 
 async function subscription(): Promise<PushSubscription | null> {
@@ -57,6 +60,8 @@ export async function enablePush(avisos: Avisos, lang: 'es' | 'en'): Promise<Pus
   const reg = await navigator.serviceWorker.ready
   const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(vapidKey()!) }))
   await avisos.save(device(sub), lang)
+  // Sin esto, las horas de los avisos («Tocaba a las 08:00») saldrían en la hora de Madrid.
+  await avisos.setTz(deviceTimeZone())
   return 'on'
 }
 
@@ -69,9 +74,17 @@ export async function disablePush(avisos: Avisos): Promise<PushState> {
   return 'off'
 }
 
-/** Si este móvil ya tenía los avisos, se lo recuerda al servidor (por si cambió el idioma o la sesión). */
+/** Al borrar tus datos: este navegador deja de estar apuntado a los avisos (el servidor ya los ha olvidado). */
+export async function forgetPushHere(): Promise<void> {
+  if (!('serviceWorker' in navigator)) return
+  await (await subscription())?.unsubscribe()
+}
+
+/** Si este móvil ya tenía los avisos, se lo recuerda al servidor (por si cambió el idioma, la sesión o la zona horaria). */
 export async function syncPush(avisos: Avisos, lang: 'es' | 'en'): Promise<void> {
   if (!supported() || !vapidKey() || Notification.permission !== 'granted') return
   const sub = await subscription()
-  if (sub) await avisos.save(device(sub), lang)
+  if (!sub) return
+  await avisos.save(device(sub), lang)
+  await avisos.setTz(deviceTimeZone())
 }

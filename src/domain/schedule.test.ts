@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { alternateTurn, dayStart, dosesToday, isTooEarly, recentByOther, slotOf, statusOf, timeLeft } from './schedule'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { alternateTurn, dayEnd, dayStart, dosesToday, isToday, isTooEarly, recentByOther, slotOf, statusOf, timeLeft } from './schedule'
 import type { Dose, Medicine } from './types'
 
 const at = (s: string) => new Date(`2026-07-14T${s}:00`)
@@ -148,5 +148,26 @@ describe('medicinas paradas', () => {
     const now = new Date('2026-12-10T15:00:00Z')
     const med = { id: 'm', patientId: 'p', name: 'X', amount: '1', kind: 'fixed' as const, everyHours: 8, startsAt: '2026-12-01T08:00:00Z', days: null, stoppedAt: '2026-12-10T15:00:40Z' }
     expect(statusOf(med, [], now).state).toBe('stopped')
+  })
+})
+
+describe('cambio de hora (Europa/Madrid)', () => {
+  // El 25 de octubre de 2026 a las 03:00 vuelve a ser las 02:00: ese «día» del pastillero dura 25 horas.
+  const tz = process.env.TZ
+  beforeAll(() => { process.env.TZ = 'Europe/Madrid' })
+  afterAll(() => { if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz })
+
+  it('la noche del cambio, una toma de las 05:30 sigue en la noche de ese día', () => {
+    const now = new Date('2026-10-25T05:45:00+01:00')
+    const given: Dose = { id: 'x', medicineId: 'm', at: '2026-10-25T05:30:00+01:00', by: 'Mamá' }
+    expect(dayStart(now)).toEqual(new Date('2026-10-24T06:00:00+02:00'))
+    expect(dayEnd(now)).toEqual(new Date('2026-10-25T06:00:00+01:00'))
+    expect(dosesToday('m', [given], now).night).toHaveLength(1)
+    expect(isToday(new Date('2026-10-25T05:50:00+01:00'), now)).toBe(true)
+  })
+
+  it('y el día que se adelanta la hora (23 horas), lo de las 06:30 ya es del día siguiente', () => {
+    const now = new Date('2026-03-29T05:30:00+02:00')
+    expect(isToday(new Date('2026-03-29T06:30:00+02:00'), now)).toBe(false)
   })
 })

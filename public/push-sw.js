@@ -6,8 +6,9 @@ self.addEventListener('push', (event) => {
   event.waitUntil(self.registration.showNotification(data.title || 'Toma a toma', {
     body: data.body || '',
     // Un aviso por medicina: el segundo aviso sustituye al primero en vez de amontonarse.
-    tag: data.tag,
-    renotify: true,
+    // (renotify sin tag hace fallar showNotification en Chrome: sin tag, no se pide.)
+    tag: data.tag || undefined,
+    renotify: !!data.tag,
     // Se queda en pantalla hasta que lo tocas: es una medicina, no una noticia.
     requireInteraction: true,
     icon: 'icon-192.png',

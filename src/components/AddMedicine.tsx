@@ -2,8 +2,10 @@
 import { cloneElement, useId, useState, type ReactElement } from 'react'
 import { useApp } from '../app-context'
 import { newId } from '../data/store'
+import { statusOf } from '../domain/schedule'
 import { TINTS, type Kind, type Medicine, type Patient, type PatientType } from '../domain/types'
 import { Sheet } from './Sheet'
+import { isActive } from './Pillbox'
 
 const NEW = '__new'
 
@@ -13,14 +15,18 @@ function localInput(d: Date) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
-/** Etiqueta + campo; la ayuda va fuera de la etiqueta y se enlaza con aria-describedby. */
-function Field({ label, hint, children }: { label: string; hint?: string; children: ReactElement<{ 'aria-describedby'?: string }> }) {
+/**
+ * Etiqueta + campo; la ayuda va fuera de la etiqueta y se enlaza con aria-describedby. Si el dato está mal,
+ * el campo lo dice (aria-invalid) y se enlaza también con el mensaje de error (`errorId`).
+ */
+function Field({ label, hint, errorId, children }: { label: string; hint?: string; errorId?: string; children: ReactElement<{ 'aria-describedby'?: string; 'aria-invalid'?: boolean }> }) {
   const id = useId()
+  const describedBy = [hint ? id : null, errorId ?? null].filter(Boolean).join(' ')
   return (
     <div className="flex flex-col gap-1">
       <label className="flex flex-col gap-1">
         <span className="font-extrabold">{label}</span>
-        {hint ? cloneElement(children, { 'aria-describedby': id }) : children}
+        {describedBy ? cloneElement(children, { 'aria-describedby': describedBy, ...(errorId ? { 'aria-invalid': true } : {}) }) : children}
       </label>
       {hint && <span id={id} className="text-xs text-mute">{hint}</span>}
     </div>
@@ -62,7 +68,10 @@ export function AddMedicine({ groupId, onClose }: { groupId: string; onClose: ()
   const [alternate, setAlternate] = useState('')
   const [tried, setTried] = useState(false)
 
-  const partners = data.medicines.filter((m) => m.patientId === patientId && m.kind === 'asNeeded' && !m.alternateWith)
+  // Con qué se puede alternar: otra «si hace falta» de la misma persona, en marcha y que aún no se alterne.
+  const partners = data.medicines.filter((m) => m.patientId === patientId && m.kind === 'asNeeded' && !m.alternateWith && isActive(statusOf(m, data.doses, now)))
+  // Si se cambia de persona después de elegir, la elegida ya no vale.
+  const alternateWith = kind === 'asNeeded' && partners.some((m) => m.id === alternate) ? alternate : ''
   // Los mismos límites que la base de datos: así nunca se rechaza un cambio que la app dio por bueno.
   const inRange = (v: string, min: number, max: number, int = true) => v.trim() !== '' && Number(v) >= min && Number(v) <= max && (!int || Number.isInteger(Number(v)))
   const problems: Record<'pName' | 'name' | 'amount' | 'every' | 'maxPerDay' | 'startsAt' | 'days', string | null> = {
@@ -74,7 +83,9 @@ export function AddMedicine({ groupId, onClose }: { groupId: string; onClose: ()
     startsAt: Number.isNaN(new Date(startsAt).getTime()) ? t.required : null,
     days: ends === 'days' && !inRange(days, 1, 365) ? t.outOfRange(1, 365) : null,
   }
-  const err = (k: keyof typeof problems) => (tried && problems[k] ? <span role="alert" className="text-sm font-bold text-accent-ink">{problems[k]}</span> : null)
+  const formId = useId()
+  const errorId = (k: keyof typeof problems) => (tried && problems[k] ? `${formId}-${k}` : undefined)
+  const err = (k: keyof typeof problems) => (tried && problems[k] ? <span id={errorId(k)} role="alert" className="text-sm font-bold text-accent-ink">{problems[k]}</span> : null)
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -97,7 +108,7 @@ export function AddMedicine({ groupId, onClose }: { groupId: string; onClose: ()
       ...(kind === 'asNeeded' && Number(maxPerDay) > 0 ? { maxPerDay: Number(maxPerDay) } : {}),
       startsAt: new Date(startsAt).toISOString(),
       days: ends === 'never' ? null : Number(days),
-      ...(kind === 'asNeeded' && alternate ? { alternateWith: alternate } : {}),
+      ...(alternateWith ? { alternateWith } : {}),
     }
     dispatch({ type: 'addMedicine', medicine })
     onClose()
@@ -114,46 +125,46 @@ export function AddMedicine({ groupId, onClose }: { groupId: string; onClose: ()
         </Field>
         {patientId === NEW && (
           <div className="flex flex-col gap-3 rounded-2xl bg-cell p-3">
-            <Field label={t.patientName} hint={t.patientNameHint}>
+            <Field label={t.patientName} hint={t.patientNameHint} errorId={errorId('pName')}>
               <input value={pName} onChange={(e) => setPName(e.target.value)} className={input} maxLength={30} autoComplete="off" />
             </Field>
             {err('pName')}
             <Choice legend={t.patientType} value={pType} options={[['person', t.person], ['pet', t.pet]]} onChange={setPType} />
           </div>
         )}
-        <Field label={t.medName}>
+        <Field label={t.medName} errorId={errorId('name')}>
           <input value={name} onChange={(e) => setName(e.target.value)} className={input} maxLength={40} autoComplete="off" />
         </Field>
         {err('name')}
-        <Field label={t.amount} hint={t.amountHint}>
+        <Field label={t.amount} hint={t.amountHint} errorId={errorId('amount')}>
           <input value={amount} onChange={(e) => setAmount(e.target.value)} className={input} maxLength={30} autoComplete="off" />
         </Field>
         {err('amount')}
         <Choice legend={t.kind} value={kind} options={[['fixed', t.fixed], ['asNeeded', t.asNeeded.replace(/^./, (c) => c.toUpperCase())]]} onChange={setKind} />
-        <Field label={kind === 'fixed' ? t.everyHours : t.minHours}>
+        <Field label={kind === 'fixed' ? t.everyHours : t.minHours} errorId={errorId('every')}>
           <input type="number" inputMode="decimal" min={0.5} max={168} step={0.5} value={every} onChange={(e) => setEvery(e.target.value)} className={input} />
         </Field>
         {err('every')}
         {kind === 'asNeeded' && (
-          <Field label={t.maxPerDay}>
+          <Field label={t.maxPerDay} errorId={errorId('maxPerDay')}>
             <input type="number" inputMode="numeric" min={1} max={24} value={maxPerDay} onChange={(e) => setMaxPerDay(e.target.value)} className={input} />
           </Field>
         )}
         {err('maxPerDay')}
-        <Field label={t.startsAt}>
+        <Field label={t.startsAt} errorId={errorId('startsAt')}>
           <input type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} className={input} />
         </Field>
         {err('startsAt')}
         <Choice legend={t.duration} value={ends} options={[['days', t.days], ['never', t.noEnd]]} onChange={setEnds} />
         {ends === 'days' && (
-          <Field label={t.daysCount}>
+          <Field label={t.daysCount} errorId={errorId('days')}>
             <input type="number" inputMode="numeric" min={1} max={365} value={days} onChange={(e) => setDays(e.target.value)} className={input} />
           </Field>
         )}
         {err('days')}
         {kind === 'asNeeded' && partners.length > 0 && (
           <Field label={t.alternateWith}>
-            <select value={alternate} onChange={(e) => setAlternate(e.target.value)} className={input}>
+            <select value={alternateWith} onChange={(e) => setAlternate(e.target.value)} className={input}>
               <option value="">{t.noAlternate}</option>
               {partners.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
             </select>

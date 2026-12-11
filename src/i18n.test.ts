@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { dicts } from './i18n'
 
@@ -23,5 +25,24 @@ describe('textos', () => {
     const d = new Date('2026-07-14T20:05:00')
     expect(dicts.es.clock(d)).toBe('20:05')
     expect(dicts.en.clock(d)).toBe('20:05')
+  })
+
+  it('las horas con decimales se escriben como en cada idioma', () => {
+    expect(dicts.es.every(0.5)).toBe('cada 0,5 h')
+    expect(dicts.es.minGap(1.5)).toBe('mín. 1,5 h')
+    expect(dicts.en.every(0.5)).toBe('every 0.5 h')
+  })
+
+  it('en inglés se dice «device», no «phone» (vale para móvil, tableta u ordenador)', () => {
+    const values = (o: object): string[] => Object.values(o).flatMap((v) => (v && typeof v === 'object' ? values(v) : [String(v)]))
+    expect(values(dicts.en).join('\n').replace(/iPhone/g, '')).not.toMatch(/phone/i)
+  })
+
+  it('no hay textos sin usar', () => {
+    const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? files(join(dir, e.name)) : /\.tsx?$/.test(e.name) && !/(i18n|\.test)\.tsx?$/.test(e.name) ? [join(dir, e.name)] : [])
+    const code = files('src').map((f) => readFileSync(f, 'utf8')).join('\n')
+    const unused = Object.keys(dicts.es).filter((k) => !new RegExp(`\\bt\\.${k}\\b`).test(code))
+    expect(unused).toEqual([])
   })
 })
